@@ -12,58 +12,6 @@
 local passes, fails, skipped, noTest, missingAliases = 0, 0, 0, 0, 0
 local queue = {}
 
-local uncTests = {
-	["Drawing"] = true, ["Drawing.Fonts"] = true, ["Drawing.new"] = true, ["WebSocket"] = true,
-	["WebSocket.connect"] = true, ["appendfile"] = true, ["cache.invalidate"] = true,
-	["cache.iscached"] = true, ["cache.replace"] = true, ["checkcaller"] = true,
-	["cleardrawcache"] = true, ["clonefunction"] = true, ["cloneref"] = true,
-	["compareinstances"] = true, ["crypt.base64decode"] = true, ["crypt.base64encode"] = true,
-	["crypt.decrypt"] = true, ["crypt.encrypt"] = true, ["crypt.generatebytes"] = true,
-	["crypt.generatekey"] = true, ["crypt.hash"] = true, ["debug.getconstant"] = true,
-	["debug.getconstants"] = true, ["debug.getinfo"] = true, ["debug.getproto"] = true,
-	["debug.getprotos"] = true, ["debug.getstack"] = true, ["debug.getupvalue"] = true,
-	["debug.getupvalues"] = true, ["debug.setconstant"] = true, ["debug.setstack"] = true,
-	["debug.setupvalue"] = true, ["delfile"] = true, ["delfolder"] = true, ["dofile"] = true,
-	["fireclickdetector"] = true, ["getcallbackvalue"] = true, ["getcallingscript"] = true,
-	["getconnections"] = true, ["getcustomasset"] = true, ["getgc"] = true, ["getgenv"] = true,
-	["gethiddenproperty"] = true, ["gethui"] = true, ["getinstances"] = true,
-	["getloadedmodules"] = true, ["getnamecallmethod"] = true, ["getnilinstances"] = true,
-	["getrawmetatable"] = true, ["getrenderproperty"] = true, ["getrenv"] = true,
-	["getrunningscripts"] = true, ["getscriptbytecode"] = true, ["getscriptclosure"] = true,
-	["getscripthash"] = true, ["getscripts"] = true, ["getsenv"] = true, ["getthreadidentity"] = true,
-	["hookfunction"] = true, ["hookmetamethod"] = true, ["identifyexecutor"] = true,
-	["iscclosure"] = true, ["isexecutorclosure"] = true, ["isfile"] = true, ["isfolder"] = true,
-	["islclosure"] = true, ["isrbxactive"] = true, ["isreadonly"] = true, ["isrenderobj"] = true,
-	["isscriptable"] = true, ["listfiles"] = true, ["loadfile"] = true, ["loadstring"] = true,
-	["lz4compress"] = true, ["lz4decompress"] = true, ["makefolder"] = true, ["messagebox"] = true,
-	["mouse1click"] = true, ["mouse1press"] = true, ["mouse1release"] = true, ["mouse2click"] = true,
-	["mouse2press"] = true, ["mouse2release"] = true, ["mousemoveabs"] = true,
-	["mousemoverel"] = true, ["mousescroll"] = true, ["newcclosure"] = true,
-	["queue_on_teleport"] = true, ["rconsoleclear"] = true, ["rconsolecreate"] = true,
-	["rconsoledestroy"] = true, ["rconsoleinput"] = true, ["rconsoleprint"] = true,
-	["rconsolesettitle"] = true, ["readfile"] = true, ["request"] = true, ["setclipboard"] = true,
-	["setfpscap"] = true, ["sethiddenproperty"] = true, ["setrawmetatable"] = true,
-	["setrbxclipboard"] = true, ["setreadonly"] = true, ["setrenderproperty"] = true,
-	["setscriptable"] = true, ["setthreadidentity"] = true, ["writefile"] = true,
-}
-
-local debuncTests = {
-	["Drawing.new"] = true, ["cache.invalidate"] = true, ["checkcaller"] = true, ["cloneref"] = true,
-	["compareinstances"] = true, ["crypt.encrypt"] = true, ["debug.getconstants"] = true,
-	["debug.getinfo"] = true, ["debug.getproto"] = true, ["debug.getstack"] = true,
-	["delfolder"] = true, ["getcallingscript"] = true, ["getfflag"] = true,
-	["getfunctionhash"] = true, ["gethiddenproperty"] = true, ["getnamecallmethod"] = true,
-	["getrawmetatable"] = true, ["getrenv"] = true, ["getscriptbytecode"] = true,
-	["getscriptclosure"] = true, ["getscriptfromthread"] = true, ["getscriptthread"] = true,
-	["getsenv"] = true, ["getthreadidentity"] = true, ["hookfunction"] = true,
-	["hookmetamethod"] = true, ["hookproto"] = true, ["isfile"] = true, ["isfolder"] = true,
-	["islclosure"] = true, ["isprotohooked"] = true, ["keyrelease"] = true, ["listfiles"] = true,
-	["lz4compress"] = true, ["lz4decompress"] = true, ["makefolder"] = true, ["newcclosure"] = true,
-	["rconsolecreate"] = true, ["readfile"] = true, ["request"] = true, ["restorefunction"] = true,
-	["restoreproto"] = true, ["run_on_actor"] = true, ["setclipboard"] = true, ["setfpscap"] = true,
-	["setstackhidden"] = true, ["setthreadidentity"] = true, ["writefile"] = true,
-}
-
 local function getGlobal(path)
 	local value = getfenv(0)
 
@@ -81,9 +29,16 @@ local function unsupported(reason)
 	error({ unsupported = reason }, 0)
 end
 
-local function test(name, aliases, callback)
-	queue[#queue + 1] = { name = name, aliases = aliases or {}, callback = callback }
+local function register(suites)
+	return function(name, aliases, callback)
+		queue[#queue + 1] = { name = name, aliases = aliases or {}, callback = callback, suites = suites }
+	end
 end
+
+local test = register({ betterunc = true })
+local uncTest = register({ unc = true, betterunc = true })
+local debuncTest = register({ debunc = true, betterunc = true })
+local uncDebuncTest = register({ unc = true, debunc = true, betterunc = true })
 
 local function reportMissingAliases(aliases)
 	local missing = {}
@@ -143,11 +98,11 @@ local function run()
 		reportMissingAliases(entry.aliases)
 	end
 
-	local function score(subset)
+	local function score(suite)
 		local scored, total = 0, 0
 
 		for _, entry in ipairs(queue) do
-			if subset == nil or subset[entry.name] then
+			if entry.suites[suite] then
 				if entry.result == "pass" then
 					scored += 1
 					total += 1
@@ -160,9 +115,9 @@ local function run()
 		return total > 0 and math.round(scored / total * 100) or 0, scored, total
 	end
 
-	local uncRate, uncScored, uncTotal = score(uncTests)
-	local debRate, debScored, debTotal = score(debuncTests)
-	local betterRate, betterScored, betterTotal = score(nil)
+	local uncRate, uncScored, uncTotal = score("unc")
+	local debRate, debScored, debTotal = score("debunc")
+	local betterRate, betterScored, betterTotal = score("betterunc")
 
 	print("\n")
 
@@ -200,28 +155,28 @@ print("✅ - Pass, ⛔ - Fail, ⏭️ - Unsupported, ⏺️ - No test, ⚠️ - 
 ]]
 
 -- Cache
-test("cache.invalidate", {}, function()
+uncDebuncTest("cache.invalidate", {}, function()
 	local container = Instance.new("Folder")
 	local part = Instance.new("Part", container)
 	cache.invalidate(container:FindFirstChild("Part"))
 	assert(part ~= container:FindFirstChild("Part"), "Reference `part` could not be invalidated")
 end)
 
-test("cache.iscached", {}, function()
+uncTest("cache.iscached", {}, function()
 	local part = Instance.new("Part")
 	assert(cache.iscached(part), "Part should be cached")
 	cache.invalidate(part)
 	assert(not cache.iscached(part), "Part should not be cached")
 end)
 
-test("cache.replace", {}, function()
+uncTest("cache.replace", {}, function()
 	local part = Instance.new("Part")
 	local fire = Instance.new("Fire")
 	cache.replace(part, fire)
 	assert(part ~= fire, "Part was not replaced with Fire")
 end)
 
-test("cloneref", {"clonereference"}, function()
+uncDebuncTest("cloneref", {"clonereference"}, function()
 	local part = Instance.new("Part")
 	local clone = cloneref(part)
 	assert(part ~= clone, "Clone should not be equal to original")
@@ -229,7 +184,7 @@ test("cloneref", {"clonereference"}, function()
 	assert(part.Name == "Test", "Clone should have updated the original")
 end)
 
-test("compareinstances", {}, function()
+uncDebuncTest("compareinstances", {}, function()
 	local part = Instance.new("Part")
 	local clone = cloneref(part)
 	assert(part ~= clone, "Clone should not be equal to original")
@@ -273,11 +228,11 @@ local function shallowEqual(t1, t2)
 	return true
 end
 
-test("checkcaller", {}, function()
+uncDebuncTest("checkcaller", {}, function()
 	assert(checkcaller(), "Main scope should return true")
 end)
 
-test("clonefunction", {"clonefunc"}, function()
+uncTest("clonefunction", {"clonefunc"}, function()
 	local function test()
 		return "success"
 	end
@@ -286,9 +241,9 @@ test("clonefunction", {"clonefunc"}, function()
 	assert(test ~= copy, "The clone should not be equal to the original")
 end)
 
-test("getcallingscript", {})
+uncDebuncTest("getcallingscript", {})
 
-test("getscriptclosure", {"getscriptfunction"}, function()
+uncDebuncTest("getscriptclosure", {"getscriptfunction"}, function()
 	local ok, module = pcall(function()
 		return game:GetService("CoreGui").RobloxGui.Modules.Common.Constants
 	end)
@@ -303,7 +258,7 @@ test("getscriptclosure", {"getscriptfunction"}, function()
 	assert(shallowEqual(constants, generated), "Generated constant table should be shallow equal to the original")
 end)
 
-test("hookfunction", {"replaceclosure", "hookfunc"}, function()
+uncDebuncTest("hookfunction", {"replaceclosure", "hookfunc"}, function()
 	local function test()
 		return true
 	end
@@ -315,24 +270,24 @@ test("hookfunction", {"replaceclosure", "hookfunc"}, function()
 	assert(test ~= ref, "Original function should not be same as the reference")
 end)
 
-test("iscclosure", {"is_c_closure"}, function()
+uncTest("iscclosure", {"is_c_closure"}, function()
 	assert(iscclosure(print) == true, "Function 'print' should be a C closure")
 	assert(iscclosure(function() end) == false, "Executor function should not be a C closure")
 end)
 
-test("islclosure", {"is_l_closure"}, function()
+uncDebuncTest("islclosure", {"is_l_closure"}, function()
 	assert(islclosure(print) == false, "Function 'print' should not be a Lua closure")
 	assert(islclosure(function() end) == true, "Executor function should be a Lua closure")
 end)
 
-test("isexecutorclosure", {"checkclosure", "isourclosure", "is_executor_closure", "is_our_closure"}, function()
+uncTest("isexecutorclosure", {"checkclosure", "isourclosure", "is_executor_closure", "is_our_closure"}, function()
 	assert(isexecutorclosure(isexecutorclosure) == true, "Did not return true for an executor global")
 	assert(isexecutorclosure(newcclosure(function() end)) == true, "Did not return true for an executor C closure")
 	assert(isexecutorclosure(function() end) == true, "Did not return true for an executor Luau closure")
 	assert(isexecutorclosure(print) == false, "Did not return false for a Roblox global")
 end)
 
-test("loadstring", {}, function()
+uncTest("loadstring", {}, function()
 	local character = game:GetService("Players").LocalPlayer.Character
 	local animate = character and character:FindFirstChild("Animate")
 
@@ -347,7 +302,7 @@ test("loadstring", {}, function()
 	assert(type(select(2, loadstring("f"))) == "string", "Loadstring did not return anything for a compiler error")
 end)
 
-test("newcclosure", {}, function()
+uncDebuncTest("newcclosure", {}, function()
 	local function test()
 		return true
 	end
@@ -359,29 +314,29 @@ end)
 
 -- Console
 
-test("rconsoleclear", {"consoleclear"})
+uncTest("rconsoleclear", {"consoleclear"})
 
-test("rconsolecreate", {"consolecreate"})
+uncDebuncTest("rconsolecreate", {"consolecreate"})
 
-test("rconsoledestroy", {"consoledestroy"})
+uncTest("rconsoledestroy", {"consoledestroy"})
 
-test("rconsoleinput", {"consoleinput"})
+uncTest("rconsoleinput", {"consoleinput"})
 
-test("rconsoleprint", {"consoleprint"})
+uncTest("rconsoleprint", {"consoleprint"})
 
-test("rconsolesettitle", {"rconsolename", "consolesettitle"})
+uncTest("rconsolesettitle", {"rconsolename", "consolesettitle"})
 
 -- Crypt
 
-test("crypt.base64encode", {"crypt.base64.encode", "crypt.base64_encode", "base64.encode", "base64_encode"}, function()
+uncTest("crypt.base64encode", {"crypt.base64.encode", "crypt.base64_encode", "base64.encode", "base64_encode"}, function()
 	assert(crypt.base64encode("test") == "dGVzdA==", "Base64 encoding failed")
 end)
 
-test("crypt.base64decode", {"crypt.base64.decode", "crypt.base64_decode", "base64.decode", "base64_decode"}, function()
+uncTest("crypt.base64decode", {"crypt.base64.decode", "crypt.base64_decode", "base64.decode", "base64_decode"}, function()
 	assert(crypt.base64decode("dGVzdA==") == "test", "Base64 decoding failed")
 end)
 
-test("crypt.encrypt", {}, function()
+uncDebuncTest("crypt.encrypt", {}, function()
 	local key = crypt.generatekey()
 	local encrypted, iv = crypt.encrypt("test", key, nil, "CBC")
 	assert(iv, "crypt.encrypt should return an IV")
@@ -389,25 +344,25 @@ test("crypt.encrypt", {}, function()
 	assert(decrypted == "test", "Failed to decrypt raw string from encrypted data")
 end)
 
-test("crypt.decrypt", {}, function()
+uncTest("crypt.decrypt", {}, function()
 	local key, iv = crypt.generatekey(), crypt.generatekey()
 	local encrypted = crypt.encrypt("test", key, iv, "CBC")
 	local decrypted = crypt.decrypt(encrypted, key, iv, "CBC")
 	assert(decrypted == "test", "Failed to decrypt raw string from encrypted data")
 end)
 
-test("crypt.generatebytes", {}, function()
+uncTest("crypt.generatebytes", {}, function()
 	local size = math.random(10, 100)
 	local bytes = crypt.generatebytes(size)
 	assert(#crypt.base64decode(bytes) == size, "The decoded result should be " .. size .. " bytes long (got " .. #crypt.base64decode(bytes) .. " decoded, " .. #bytes .. " raw)")
 end)
 
-test("crypt.generatekey", {}, function()
+uncTest("crypt.generatekey", {}, function()
 	local key = crypt.generatekey()
 	assert(#crypt.base64decode(key) == 32, "Generated key should be 32 bytes long when decoded")
 end)
 
-test("crypt.hash", {}, function()
+uncTest("crypt.hash", {}, function()
 	local algorithms = {'sha1', 'sha384', 'sha512', 'md5', 'sha256', 'sha3-224', 'sha3-256', 'sha3-512'}
 	for _, algorithm in ipairs(algorithms) do
 		local hash = crypt.hash("test", algorithm)
@@ -417,7 +372,7 @@ end)
 
 --- Debug
 
-test("debug.getconstant", {}, function()
+uncTest("debug.getconstant", {}, function()
 	local function test()
 		print("Hello, world!")
 	end
@@ -426,7 +381,7 @@ test("debug.getconstant", {}, function()
 	assert(debug.getconstant(test, 3) == "Hello, world!", "Third constant must be 'Hello, world!'")
 end)
 
-test("debug.getconstants", {}, function()
+uncDebuncTest("debug.getconstants", {}, function()
 	local function test()
 		local num = 5000 .. 50000
 		print("Hello, world!", num, warn)
@@ -439,7 +394,7 @@ test("debug.getconstants", {}, function()
 	assert(constants[5] == "warn", "Fifth constant must be warn")
 end)
 
-test("debug.getinfo", {}, function()
+uncDebuncTest("debug.getinfo", {}, function()
 	local types = {
 		source = "string",
 		short_src = "string",
@@ -461,7 +416,7 @@ test("debug.getinfo", {}, function()
 	end
 end)
 
-test("debug.getproto", {}, function()
+uncDebuncTest("debug.getproto", {}, function()
 	local function test()
 		local function proto()
 			return true
@@ -476,7 +431,7 @@ test("debug.getproto", {}, function()
 	end
 end)
 
-test("debug.getprotos", {}, function()
+uncTest("debug.getprotos", {}, function()
 	local function test()
 		local function _1()
 			return true
@@ -498,13 +453,13 @@ test("debug.getprotos", {}, function()
 	end
 end)
 
-test("debug.getstack", {}, function()
+uncDebuncTest("debug.getstack", {}, function()
 	local _ = "a" .. "b"
 	assert(debug.getstack(1, 1) == "ab", "The first item in the stack should be 'ab'")
 	assert(debug.getstack(1)[1] == "ab", "The first item in the stack table should be 'ab'")
 end)
 
-test("debug.getupvalue", {}, function()
+uncTest("debug.getupvalue", {}, function()
 	local upvalue = function() end
 	local function test()
 		print(upvalue)
@@ -512,7 +467,7 @@ test("debug.getupvalue", {}, function()
 	assert(debug.getupvalue(test, 1) == upvalue, "Unexpected value returned from debug.getupvalue")
 end)
 
-test("debug.getupvalues", {}, function()
+uncTest("debug.getupvalues", {}, function()
 	local upvalue = function() end
 	local function test()
 		print(upvalue)
@@ -521,7 +476,7 @@ test("debug.getupvalues", {}, function()
 	assert(upvalues[1] == upvalue, "Unexpected value returned from debug.getupvalues")
 end)
 
-test("debug.setconstant", {}, function()
+uncTest("debug.setconstant", {}, function()
 	local function test()
 		return "fail"
 	end
@@ -529,14 +484,14 @@ test("debug.setconstant", {}, function()
 	assert(test() == "success", "debug.setconstant did not set the first constant")
 end)
 
-test("debug.setstack", {}, function()
+uncTest("debug.setstack", {}, function()
 	local function test()
 		return "fail", debug.setstack(1, 1, "success")
 	end
 	assert(test() == "success", "debug.setstack did not set the first stack item")
 end)
 
-test("debug.setupvalue", {}, function()
+uncTest("debug.setupvalue", {}, function()
 	local function upvalue()
 		return "fail"
 	end
@@ -558,12 +513,12 @@ if isfolder and makefolder and delfolder then
 	makefolder(".betterunc")
 end
 
-test("readfile", {}, function()
+uncDebuncTest("readfile", {}, function()
 	writefile(".betterunc/readfile.txt", "success")
 	assert(readfile(".betterunc/readfile.txt") == "success", "Did not return the contents of the file")
 end)
 
-test("listfiles", {}, function()
+uncDebuncTest("listfiles", {}, function()
 	makefolder(".betterunc/listfiles")
 	writefile(".betterunc/listfiles/test_1.txt", "success")
 	writefile(".betterunc/listfiles/test_2.txt", "success")
@@ -579,7 +534,7 @@ test("listfiles", {}, function()
 	assert(isfolder(folders[1]), "Did not return a folder path")
 end)
 
-test("writefile", {}, function()
+uncDebuncTest("writefile", {}, function()
 	writefile(".betterunc/writefile.txt", "success")
 	assert(readfile(".betterunc/writefile.txt") == "success", "Did not write the file")
 	local requiresFileExt = pcall(function()
@@ -591,43 +546,43 @@ test("writefile", {}, function()
 	end
 end)
 
-test("makefolder", {}, function()
+uncDebuncTest("makefolder", {}, function()
 	makefolder(".betterunc/makefolder")
 	assert(isfolder(".betterunc/makefolder"), "Did not create the folder")
 end)
 
-test("appendfile", {}, function()
+uncTest("appendfile", {}, function()
 	writefile(".betterunc/appendfile.txt", "su")
 	appendfile(".betterunc/appendfile.txt", "cce")
 	appendfile(".betterunc/appendfile.txt", "ss")
 	assert(readfile(".betterunc/appendfile.txt") == "success", "Did not append the file")
 end)
 
-test("isfile", {}, function()
+uncDebuncTest("isfile", {}, function()
 	writefile(".betterunc/isfile.txt", "success")
 	assert(isfile(".betterunc/isfile.txt") == true, "Did not return true for a file")
 	assert(isfile(".betterunc") == false, "Did not return false for a folder")
 	assert(isfile(".betterunc/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfile(".betterunc/doesnotexist.exe")) .. ")")
 end)
 
-test("isfolder", {}, function()
+uncDebuncTest("isfolder", {}, function()
 	assert(isfolder(".betterunc") == true, "Did not return false for a folder")
 	assert(isfolder(".betterunc/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfolder(".betterunc/doesnotexist.exe")) .. ")")
 end)
 
-test("delfolder", {"deletefolder"}, function()
+uncDebuncTest("delfolder", {"deletefolder"}, function()
 	makefolder(".betterunc/delfolder")
 	delfolder(".betterunc/delfolder")
 	assert(isfolder(".betterunc/delfolder") == false, "Failed to delete folder (isfolder = " .. tostring(isfolder(".betterunc/delfolder")) .. ")")
 end)
 
-test("delfile", {}, function()
+uncTest("delfile", {}, function()
 	writefile(".betterunc/delfile.txt", "Hello, world!")
 	delfile(".betterunc/delfile.txt")
 	assert(isfile(".betterunc/delfile.txt") == false, "Failed to delete file (isfile = " .. tostring(isfile(".betterunc/delfile.txt")) .. ")")
 end)
 
-test("loadfile", {}, function()
+uncTest("loadfile", {}, function()
 	writefile(".betterunc/loadfile.txt", "return ... + 1")
 	assert(assert(loadfile(".betterunc/loadfile.txt"))(1) == 2, "Failed to load a file with arguments")
 	writefile(".betterunc/loadfile.txt", "f")
@@ -635,40 +590,40 @@ test("loadfile", {}, function()
 	assert(err and not callback, "Did not return an error message for a compiler error")
 end)
 
-test("dofile", {})
+uncTest("dofile", {})
 
 -- Input
 
-test("isrbxactive", {"isgameactive"}, function()
+uncTest("isrbxactive", {"isgameactive"}, function()
 	assert(type(isrbxactive()) == "boolean", "Did not return a boolean value")
 end)
 
-test("mouse1click", {})
+uncTest("mouse1click", {})
 
-test("mouse1press", {})
+uncTest("mouse1press", {})
 
-test("mouse1release", {})
+uncTest("mouse1release", {})
 
-test("mouse2click", {})
+uncTest("mouse2click", {})
 
-test("mouse2press", {})
+uncTest("mouse2press", {})
 
-test("mouse2release", {})
+uncTest("mouse2release", {})
 
-test("mousemoveabs", {})
+uncTest("mousemoveabs", {})
 
-test("mousemoverel", {})
+uncTest("mousemoverel", {})
 
-test("mousescroll", {})
+uncTest("mousescroll", {})
 
 -- Instances
 
-test("fireclickdetector", {}, function()
+uncTest("fireclickdetector", {}, function()
 	local detector = Instance.new("ClickDetector")
 	fireclickdetector(detector, 50, "MouseHoverEnter")
 end)
 
-test("getcallbackvalue", {"get_callback_value", "getcbvalue", "getcallbackmember"}, function()
+uncTest("getcallbackvalue", {"get_callback_value", "getcbvalue", "getcallbackmember"}, function()
 	local bindable = Instance.new("BindableFunction")
 	local function test()
 	end
@@ -676,7 +631,7 @@ test("getcallbackvalue", {"get_callback_value", "getcbvalue", "getcallbackmember
 	assert(getcallbackvalue(bindable, "OnInvoke") == test, "Did not return the correct value")
 end)
 
-test("getconnections", {"get_signal_cons"}, function()
+uncTest("getconnections", {"get_signal_cons"}, function()
 	local types = {
 		Enabled = "boolean",
 		ForeignState = "boolean",
@@ -698,7 +653,7 @@ test("getconnections", {"get_signal_cons"}, function()
 	end
 end)
 
-test("getcustomasset", {}, function()
+uncTest("getcustomasset", {}, function()
 	writefile(".betterunc/getcustomasset.txt", "success")
 	local contentId = getcustomasset(".betterunc/getcustomasset.txt")
 	assert(type(contentId) == "string", "Did not return a string")
@@ -706,40 +661,40 @@ test("getcustomasset", {}, function()
 	assert(string.match(contentId, "rbxasset://") == "rbxasset://", "Did not return an rbxasset url")
 end)
 
-test("gethiddenproperty", {"gethiddenprop", "gethiddenprops"}, function()
+uncDebuncTest("gethiddenproperty", {"gethiddenprop", "gethiddenprops"}, function()
 	local fire = Instance.new("Fire")
 	local property, isHidden = gethiddenproperty(fire, "size_xml")
 	assert(property == 5, "Did not return the correct value")
 	assert(isHidden == true, "Did not return whether the property was hidden")
 end)
 
-test("sethiddenproperty", {}, function()
+uncTest("sethiddenproperty", {}, function()
 	local fire = Instance.new("Fire")
 	local hidden = sethiddenproperty(fire, "size_xml", 10)
 	assert(hidden, "Did not return true for the hidden property")
 	assert(gethiddenproperty(fire, "size_xml") == 10, "Did not set the hidden property")
 end)
 
-test("gethui", {"get_hidden_gui"}, function()
+uncTest("gethui", {"get_hidden_gui"}, function()
 	assert(typeof(gethui()) == "Instance", "Did not return an Instance")
 end)
 
-test("getinstances", {}, function()
+uncTest("getinstances", {}, function()
 	assert(getinstances()[1]:IsA("Instance"), "The first value is not an Instance")
 end)
 
-test("getnilinstances", {"get_nil_instances"}, function()
+uncTest("getnilinstances", {"get_nil_instances"}, function()
 	assert(getnilinstances()[1]:IsA("Instance"), "The first value is not an Instance")
 	assert(getnilinstances()[1].Parent == nil, "The first value is not parented to nil")
 end)
 
-test("isscriptable", {}, function()
+uncTest("isscriptable", {}, function()
 	local fire = Instance.new("Fire")
 	assert(isscriptable(fire, "size_xml") == false, "Did not return false for a non-scriptable property (size_xml)")
 	assert(isscriptable(fire, "Size") == true, "Did not return true for a scriptable property (Size)")
 end)
 
-test("setscriptable", {}, function()
+uncTest("setscriptable", {}, function()
 	local fire = Instance.new("Fire")
 	local wasScriptable = setscriptable(fire, "size_xml", true)
 	assert(wasScriptable == false, "Did not return false for a non-scriptable property (size_xml)")
@@ -748,24 +703,24 @@ test("setscriptable", {}, function()
 	assert(isscriptable(fire, "size_xml") == false, "⚠️⚠️ setscriptable persists between unique instances ⚠️⚠️")
 end)
 
-test("setrbxclipboard", {"set_rbx_clipboard"})
+uncTest("setrbxclipboard", {"set_rbx_clipboard"})
 
 -- Metatable
 
-test("getrawmetatable", {}, function()
+uncDebuncTest("getrawmetatable", {}, function()
 	local metatable = { __metatable = "Locked!" }
 	local object = setmetatable({}, metatable)
 	assert(getrawmetatable(object) == metatable, "Did not return the metatable")
 end)
 
-test("hookmetamethod", {}, function()
+uncDebuncTest("hookmetamethod", {}, function()
 	local object = setmetatable({}, { __index = newcclosure(function() return false end), __metatable = "Locked!" })
 	local ref = hookmetamethod(object, "__index", function() return true end)
 	assert(object.test == true, "Failed to hook a metamethod and change the return value")
 	assert(ref() == false, "Did not return the original function")
 end)
 
-test("getnamecallmethod", {}, function()
+uncDebuncTest("getnamecallmethod", {}, function()
 	local method
 	local ref
 	ref = hookmetamethod(game, "__namecall", function(...)
@@ -779,13 +734,13 @@ test("getnamecallmethod", {}, function()
 	assert(method == "GetService", "Did not get the correct method (GetService)")
 end)
 
-test("isreadonly", {}, function()
+uncTest("isreadonly", {}, function()
 	local object = {}
 	table.freeze(object)
 	assert(isreadonly(object), "Did not return true for a read-only table")
 end)
 
-test("setrawmetatable", {"set_raw_metatable"}, function()
+uncTest("setrawmetatable", {"set_raw_metatable"}, function()
 	local object = setmetatable({}, { __index = function() return false end, __metatable = "Locked!" })
 	local objectReturned = setrawmetatable(object, { __index = function() return true end })
 	assert(object, "Did not return the original object")
@@ -795,7 +750,7 @@ test("setrawmetatable", {"set_raw_metatable"}, function()
 	end
 end)
 
-test("setreadonly", {}, function()
+uncTest("setreadonly", {}, function()
 	local object = { success = false }
 	table.freeze(object)
 	setreadonly(object, false)
@@ -805,31 +760,31 @@ end)
 
 -- Miscellaneous
 
-test("identifyexecutor", {"getexecutorname"}, function()
+uncTest("identifyexecutor", {"getexecutorname"}, function()
 	local name, version = identifyexecutor()
 	assert(type(name) == "string", "Did not return a string for the name")
 	return type(version) == "string" and "Returns version as a string" or "Does not return version"
 end)
 
-test("lz4compress", {"lz4_compress"}, function()
+uncDebuncTest("lz4compress", {"lz4_compress"}, function()
 	local raw = "Hello, world!"
 	local compressed = lz4compress(raw)
 	assert(type(compressed) == "string", "Compression did not return a string")
 	assert(lz4decompress(compressed, #raw) == raw, "Decompression did not return the original string")
 end)
 
-test("lz4decompress", {"lz4_decompress"}, function()
+uncDebuncTest("lz4decompress", {"lz4_decompress"}, function()
 	local raw = "Hello, world!"
 	local compressed = lz4compress(raw)
 	assert(type(compressed) == "string", "Compression did not return a string")
 	assert(lz4decompress(compressed, #raw) == raw, "Decompression did not return the original string")
 end)
 
-test("messagebox", {})
+uncTest("messagebox", {})
 
-test("queue_on_teleport", {"queueonteleport"})
+uncTest("queue_on_teleport", {"queueonteleport"})
 
-test("request", {"http.request", "http_request"}, function()
+uncDebuncTest("request", {"http.request", "http_request"}, function()
 	local response = request({
 		Url = "https://httpbin.org/user-agent",
 		Method = "GET",
@@ -841,9 +796,9 @@ test("request", {"http.request", "http_request"}, function()
 	return "User-Agent: " .. data["user-agent"]
 end)
 
-test("setclipboard", {"set_clipboard", "toclipboard"})
+uncDebuncTest("setclipboard", {"set_clipboard", "toclipboard"})
 
-test("setfpscap", {"set_fps_cap"}, function()
+uncDebuncTest("setfpscap", {"set_fps_cap"}, function()
 	local renderStepped = game:GetService("RunService").RenderStepped
 	local function step()
 		renderStepped:Wait()
@@ -862,19 +817,19 @@ end)
 
 -- Scripts
 
-test("getgc", {}, function()
+uncTest("getgc", {}, function()
 	local gc = getgc()
 	assert(type(gc) == "table", "Did not return a table")
 	assert(#gc > 0, "Did not return a table with any values")
 end)
 
-test("getgenv", {}, function()
+uncTest("getgenv", {}, function()
 	getgenv().__TEST_GLOBAL = true
 	assert(__TEST_GLOBAL, "Failed to set a global variable")
 	getgenv().__TEST_GLOBAL = nil
 end)
 
-test("getloadedmodules", {}, function()
+uncTest("getloadedmodules", {}, function()
 	local modules = getloadedmodules()
 	assert(type(modules) == "table", "Did not return a table")
 	assert(#modules > 0, "Did not return a table with any values")
@@ -882,11 +837,11 @@ test("getloadedmodules", {}, function()
 	assert(modules[1]:IsA("ModuleScript"), "First value is not a ModuleScript")
 end)
 
-test("getrenv", {}, function()
+uncDebuncTest("getrenv", {}, function()
 	assert(_G ~= getrenv()._G, "The variable _G in the executor is identical to _G in the game")
 end)
 
-test("getrunningscripts", {}, function()
+uncTest("getrunningscripts", {}, function()
 	local scripts = getrunningscripts()
 	assert(type(scripts) == "table", "Did not return a table")
 	assert(#scripts > 0, "Did not return a table with any values")
@@ -894,7 +849,7 @@ test("getrunningscripts", {}, function()
 	assert(scripts[1]:IsA("ModuleScript") or scripts[1]:IsA("LocalScript"), "First value is not a ModuleScript or LocalScript")
 end)
 
-test("getscriptbytecode", {"dumpstring"}, function()
+uncDebuncTest("getscriptbytecode", {"dumpstring"}, function()
 	local character = game:GetService("Players").LocalPlayer.Character
 	local animate = character and character:FindFirstChild("Animate")
 
@@ -906,7 +861,7 @@ test("getscriptbytecode", {"dumpstring"}, function()
 	assert(type(bytecode) == "string", "Did not return a string for Character.Animate (a " .. animate.ClassName .. ")")
 end)
 
-test("getscripthash", {}, function()
+uncTest("getscripthash", {}, function()
 	local animate = game:GetService("Players").LocalPlayer.Character.Animate:Clone()
 	local hash = getscripthash(animate)
 	local source = animate.Source
@@ -919,7 +874,7 @@ test("getscripthash", {}, function()
 	assert(newHash == getscripthash(animate), "Did not return the same hash for a script with the same source")
 end)
 
-test("getscripts", {}, function()
+uncTest("getscripts", {}, function()
 	local scripts = getscripts()
 	assert(type(scripts) == "table", "Did not return a table")
 	assert(#scripts > 0, "Did not return a table with any values")
@@ -927,7 +882,7 @@ test("getscripts", {}, function()
 	assert(scripts[1]:IsA("ModuleScript") or scripts[1]:IsA("LocalScript"), "First value is not a ModuleScript or LocalScript")
 end)
 
-test("getsenv", {}, function()
+uncDebuncTest("getsenv", {}, function()
 	local character = game:GetService("Players").LocalPlayer.Character
 	local animate = character and character:FindFirstChild("Animate")
 
@@ -940,11 +895,11 @@ test("getsenv", {}, function()
 	assert(env.script == animate, "The script global is not identical to Character.Animate")
 end)
 
-test("getthreadidentity", {"getidentity", "get_thread_identity", "getthreadcontext", "get_thread_context"}, function()
+uncDebuncTest("getthreadidentity", {"getidentity", "get_thread_identity", "getthreadcontext", "get_thread_context"}, function()
 	assert(type(getthreadidentity()) == "number", "Did not return a number")
 end)
 
-test("setthreadidentity", {"setidentity", "set_thread_identity", "setthreadcontext", "set_thread_context"}, function()
+uncDebuncTest("setthreadidentity", {"setidentity", "set_thread_identity", "setthreadcontext", "set_thread_context"}, function()
 	local original = getthreadidentity()
 	local success, err = pcall(setthreadidentity, 3)
 	local changed = success and getthreadidentity() == 3
@@ -955,9 +910,9 @@ end)
 
 -- Drawing
 
-test("Drawing", {})
+uncTest("Drawing", {})
 
-test("Drawing.new", {}, function()
+uncDebuncTest("Drawing.new", {}, function()
 	local drawing = Drawing.new("Square")
 	drawing.Visible = false
 	local canDestroy = pcall(function()
@@ -966,21 +921,21 @@ test("Drawing.new", {}, function()
 	assert(canDestroy, "Drawing:Destroy() should not throw an error")
 end)
 
-test("Drawing.Fonts", {}, function()
+uncTest("Drawing.Fonts", {}, function()
 	assert(Drawing.Fonts.UI == 0, "Did not return the correct id for UI")
 	assert(Drawing.Fonts.System == 1, "Did not return the correct id for System")
 	assert(Drawing.Fonts.Plex == 2, "Did not return the correct id for Plex")
 	assert(Drawing.Fonts.Monospace == 3, "Did not return the correct id for Monospace")
 end)
 
-test("isrenderobj", {}, function()
+uncTest("isrenderobj", {}, function()
 	local drawing = Drawing.new("Image")
 	drawing.Visible = true
 	assert(isrenderobj(drawing) == true, "Did not return true for an Image")
 	assert(isrenderobj(newproxy()) == false, "Did not return false for a blank table")
 end)
 
-test("getrenderproperty", {}, function()
+uncTest("getrenderproperty", {}, function()
 	local drawing = Drawing.new("Image")
 	drawing.Visible = true
 	assert(type(getrenderproperty(drawing, "Visible")) == "boolean", "Did not return a boolean value for Image.Visible")
@@ -992,22 +947,22 @@ test("getrenderproperty", {}, function()
 	end
 end)
 
-test("setrenderproperty", {}, function()
+uncTest("setrenderproperty", {}, function()
 	local drawing = Drawing.new("Square")
 	drawing.Visible = true
 	setrenderproperty(drawing, "Visible", false)
 	assert(drawing.Visible == false, "Did not set the value for Square.Visible")
 end)
 
-test("cleardrawcache", {}, function()
+uncTest("cleardrawcache", {}, function()
 	cleardrawcache()
 end)
 
 -- WebSocket
 
-test("WebSocket", {})
+uncTest("WebSocket", {})
 
-test("WebSocket.connect", {}, function()
+uncTest("WebSocket.connect", {}, function()
 	local types = {
 		Send = "function",
 		Close = "function",
@@ -1068,7 +1023,7 @@ test("getactorstates", {})
 
 test("get_current_actor", {"getcurrentactor"})
 
-test("run_on_actor", {"runonactor"})
+debuncTest("run_on_actor", {"runonactor"})
 
 test("create_comm_channel", {})
 
@@ -1251,7 +1206,7 @@ test("isfunctionhooked", {"is_function_hooked", "ishooked"}, function()
 	assert(reference ~= nil, "Did not return the original function")
 end)
 
-test("restorefunction", {"restorefunc", "restoreclosure"}, function()
+debuncTest("restorefunction", {"restorefunc", "restoreclosure"}, function()
 	local original = function()
 		return 1
 	end
@@ -1263,13 +1218,13 @@ test("restorefunction", {"restorefunc", "restoreclosure"}, function()
 	assert(original() == 1, "Did not restore the original function")
 end)
 
-test("hookproto", {})
+debuncTest("hookproto", {})
 
-test("isprotohooked", {})
+debuncTest("isprotohooked", {})
 
-test("restoreproto", {})
+debuncTest("restoreproto", {})
 
-test("setstackhidden", {})
+debuncTest("setstackhidden", {})
 
 test("setnamecallmethod", {})
 
@@ -1300,11 +1255,11 @@ test("getfunctionbytecode", {}, function()
 	assert(type(bytecode) == "string", "Did not return a string")
 end)
 
-test("getfunctionhash", {}, function()
+debuncTest("getfunctionhash", {}, function()
 	assert(type(getfunctionhash(function() end)) == "string", "Did not return a hash string")
 end)
 
-test("getscriptthread", {}, function()
+debuncTest("getscriptthread", {}, function()
 	local scripts = getrunningscripts()
 	if #scripts == 0 then
 		unsupported("no running scripts")
@@ -1316,7 +1271,7 @@ test("getscriptthread", {}, function()
 	assert(type(thread) == "thread", "Did not return a thread")
 end)
 
-test("getscriptfromthread", {}, function()
+debuncTest("getscriptfromthread", {}, function()
 	local scripts = getrunningscripts()
 	if #scripts == 0 then
 		unsupported("no running scripts")
@@ -1385,7 +1340,7 @@ end)
 
 -- Miscellaneous
 
-test("getfflag", {}, function()
+debuncTest("getfflag", {}, function()
 	local value = getfflag("DFIntTaskSchedulerTargetFps")
 	assert(value == nil or type(value) == "string" or type(value) == "number", "Did not return a string, number or nil")
 end)
@@ -1430,7 +1385,7 @@ test("clear_teleport_queue", {"clearteleportqueue", "clearqueue_on_teleport", "c
 
 test("keypress", {})
 
-test("keyrelease", {})
+debuncTest("keyrelease", {})
 
 test("keyclick", {"keytap"})
 
