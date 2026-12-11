@@ -80,7 +80,7 @@ local function runTest(entry)
 end
 
 local function run()
-	-- ! Sequential on purpose: tests share `.tests`, the thread identity and hooks.
+	-- ! Sequential on purpose: tests share `.betterunc`, the thread identity and hooks.
 	for _, entry in ipairs(queue) do
 		runTest(entry)
 		reportMissingAliases(entry.aliases)
@@ -96,6 +96,10 @@ local function run()
 	print("⛔ " .. fails .. " tests failed")
 	print("⏭️ " .. skipped .. " tests unsupported")
 	print("⚠️ " .. missingAliases .. " globals are missing aliases")
+
+	if type(delfolder) == "function" and isfolder and isfolder(".betterunc") then
+		pcall(delfolder, ".betterunc")
+	end
 
 	return {
 		passes = passes,
@@ -469,39 +473,39 @@ end)
 -- Filesystem
 
 if isfolder and makefolder and delfolder then
-	if isfolder(".tests") then
-		delfolder(".tests")
+	if isfolder(".betterunc") then
+		delfolder(".betterunc")
 	end
-	makefolder(".tests")
+	makefolder(".betterunc")
 end
 
 test("readfile", {}, function()
-	writefile(".tests/readfile.txt", "success")
-	assert(readfile(".tests/readfile.txt") == "success", "Did not return the contents of the file")
+	writefile(".betterunc/readfile.txt", "success")
+	assert(readfile(".betterunc/readfile.txt") == "success", "Did not return the contents of the file")
 end)
 
 test("listfiles", {}, function()
-	makefolder(".tests/listfiles")
-	writefile(".tests/listfiles/test_1.txt", "success")
-	writefile(".tests/listfiles/test_2.txt", "success")
-	local files = listfiles(".tests/listfiles")
+	makefolder(".betterunc/listfiles")
+	writefile(".betterunc/listfiles/test_1.txt", "success")
+	writefile(".betterunc/listfiles/test_2.txt", "success")
+	local files = listfiles(".betterunc/listfiles")
 	assert(#files == 2, "Did not return the correct number of files")
 	assert(isfile(files[1]), "Did not return a file path")
 	assert(readfile(files[1]) == "success", "Did not return the correct files")
-	makefolder(".tests/listfiles_2")
-	makefolder(".tests/listfiles_2/test_1")
-	makefolder(".tests/listfiles_2/test_2")
-	local folders = listfiles(".tests/listfiles_2")
+	makefolder(".betterunc/listfiles_2")
+	makefolder(".betterunc/listfiles_2/test_1")
+	makefolder(".betterunc/listfiles_2/test_2")
+	local folders = listfiles(".betterunc/listfiles_2")
 	assert(#folders == 2, "Did not return the correct number of folders")
 	assert(isfolder(folders[1]), "Did not return a folder path")
 end)
 
 test("writefile", {}, function()
-	writefile(".tests/writefile.txt", "success")
-	assert(readfile(".tests/writefile.txt") == "success", "Did not write the file")
+	writefile(".betterunc/writefile.txt", "success")
+	assert(readfile(".betterunc/writefile.txt") == "success", "Did not write the file")
 	local requiresFileExt = pcall(function()
-		writefile(".tests/writefile", "success")
-		assert(isfile(".tests/writefile.txt"))
+		writefile(".betterunc/writefile", "success")
+		assert(isfile(".betterunc/writefile.txt"))
 	end)
 	if not requiresFileExt then
 		return "This executor requires a file extension in writefile"
@@ -509,46 +513,46 @@ test("writefile", {}, function()
 end)
 
 test("makefolder", {}, function()
-	makefolder(".tests/makefolder")
-	assert(isfolder(".tests/makefolder"), "Did not create the folder")
+	makefolder(".betterunc/makefolder")
+	assert(isfolder(".betterunc/makefolder"), "Did not create the folder")
 end)
 
 test("appendfile", {}, function()
-	writefile(".tests/appendfile.txt", "su")
-	appendfile(".tests/appendfile.txt", "cce")
-	appendfile(".tests/appendfile.txt", "ss")
-	assert(readfile(".tests/appendfile.txt") == "success", "Did not append the file")
+	writefile(".betterunc/appendfile.txt", "su")
+	appendfile(".betterunc/appendfile.txt", "cce")
+	appendfile(".betterunc/appendfile.txt", "ss")
+	assert(readfile(".betterunc/appendfile.txt") == "success", "Did not append the file")
 end)
 
 test("isfile", {}, function()
-	writefile(".tests/isfile.txt", "success")
-	assert(isfile(".tests/isfile.txt") == true, "Did not return true for a file")
-	assert(isfile(".tests") == false, "Did not return false for a folder")
-	assert(isfile(".tests/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfile(".tests/doesnotexist.exe")) .. ")")
+	writefile(".betterunc/isfile.txt", "success")
+	assert(isfile(".betterunc/isfile.txt") == true, "Did not return true for a file")
+	assert(isfile(".betterunc") == false, "Did not return false for a folder")
+	assert(isfile(".betterunc/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfile(".betterunc/doesnotexist.exe")) .. ")")
 end)
 
 test("isfolder", {}, function()
-	assert(isfolder(".tests") == true, "Did not return false for a folder")
-	assert(isfolder(".tests/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfolder(".tests/doesnotexist.exe")) .. ")")
+	assert(isfolder(".betterunc") == true, "Did not return false for a folder")
+	assert(isfolder(".betterunc/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfolder(".betterunc/doesnotexist.exe")) .. ")")
 end)
 
 test("delfolder", {"deletefolder"}, function()
-	makefolder(".tests/delfolder")
-	delfolder(".tests/delfolder")
-	assert(isfolder(".tests/delfolder") == false, "Failed to delete folder (isfolder = " .. tostring(isfolder(".tests/delfolder")) .. ")")
+	makefolder(".betterunc/delfolder")
+	delfolder(".betterunc/delfolder")
+	assert(isfolder(".betterunc/delfolder") == false, "Failed to delete folder (isfolder = " .. tostring(isfolder(".betterunc/delfolder")) .. ")")
 end)
 
 test("delfile", {}, function()
-	writefile(".tests/delfile.txt", "Hello, world!")
-	delfile(".tests/delfile.txt")
-	assert(isfile(".tests/delfile.txt") == false, "Failed to delete file (isfile = " .. tostring(isfile(".tests/delfile.txt")) .. ")")
+	writefile(".betterunc/delfile.txt", "Hello, world!")
+	delfile(".betterunc/delfile.txt")
+	assert(isfile(".betterunc/delfile.txt") == false, "Failed to delete file (isfile = " .. tostring(isfile(".betterunc/delfile.txt")) .. ")")
 end)
 
 test("loadfile", {}, function()
-	writefile(".tests/loadfile.txt", "return ... + 1")
-	assert(assert(loadfile(".tests/loadfile.txt"))(1) == 2, "Failed to load a file with arguments")
-	writefile(".tests/loadfile.txt", "f")
-	local callback, err = loadfile(".tests/loadfile.txt")
+	writefile(".betterunc/loadfile.txt", "return ... + 1")
+	assert(assert(loadfile(".betterunc/loadfile.txt"))(1) == 2, "Failed to load a file with arguments")
+	writefile(".betterunc/loadfile.txt", "f")
+	local callback, err = loadfile(".betterunc/loadfile.txt")
 	assert(err and not callback, "Did not return an error message for a compiler error")
 end)
 
@@ -616,8 +620,8 @@ test("getconnections", {"get_signal_cons"}, function()
 end)
 
 test("getcustomasset", {}, function()
-	writefile(".tests/getcustomasset.txt", "success")
-	local contentId = getcustomasset(".tests/getcustomasset.txt")
+	writefile(".betterunc/getcustomasset.txt", "success")
+	local contentId = getcustomasset(".betterunc/getcustomasset.txt")
 	assert(type(contentId) == "string", "Did not return a string")
 	assert(#contentId > 0, "Returned an empty string")
 	assert(string.match(contentId, "rbxasset://") == "rbxasset://", "Did not return an rbxasset url")
