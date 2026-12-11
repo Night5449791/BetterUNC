@@ -244,7 +244,7 @@ test("clonefunction", {"clonefunc"}, function()
 	assert(test ~= copy, "The clone should not be equal to the original")
 end)
 
-test("getcallingscript", {}, true)
+test("getcallingscript", {}, nil, true)
 
 test("getscriptclosure", {"getscriptfunction"}, function()
 	local ok, module = pcall(function()
@@ -319,7 +319,7 @@ end, true)
 
 test("rconsoleclear", {"consoleclear"})
 
-test("rconsolecreate", {"consolecreate"}, true)
+test("rconsolecreate", {"consolecreate"}, nil, true)
 
 test("rconsoledestroy", {"consoledestroy"})
 
@@ -799,7 +799,7 @@ test("request", {"http.request", "http_request"}, function()
 	return "User-Agent: " .. data["user-agent"]
 end, true)
 
-test("setclipboard", {"set_clipboard", "toclipboard"}, true)
+test("setclipboard", {"set_clipboard", "toclipboard"}, nil, true)
 
 test("setfpscap", {"set_fps_cap"}, function()
 	local renderStepped = game:GetService("RunService").RenderStepped
