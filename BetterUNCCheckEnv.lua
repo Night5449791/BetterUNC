@@ -138,7 +138,7 @@ test("cache.replace", {}, function()
 	assert(part ~= fire, "Part was not replaced with Fire")
 end)
 
-test("cloneref", {}, function()
+test("cloneref", {"clonereference"}, function()
 	local part = Instance.new("Part")
 	local clone = cloneref(part)
 	assert(part ~= clone, "Clone should not be equal to original")
@@ -194,7 +194,7 @@ test("checkcaller", {}, function()
 	assert(checkcaller(), "Main scope should return true")
 end)
 
-test("clonefunction", {}, function()
+test("clonefunction", {"clonefunc"}, function()
 	local function test()
 		return "success"
 	end
@@ -220,7 +220,7 @@ test("getscriptclosure", {"getscriptfunction"}, function()
 	assert(shallowEqual(constants, generated), "Generated constant table should be shallow equal to the original")
 end)
 
-test("hookfunction", {"replaceclosure"}, function()
+test("hookfunction", {"replaceclosure", "hookfunc"}, function()
 	local function test()
 		return true
 	end
@@ -232,17 +232,17 @@ test("hookfunction", {"replaceclosure"}, function()
 	assert(test ~= ref, "Original function should not be same as the reference")
 end)
 
-test("iscclosure", {}, function()
+test("iscclosure", {"is_c_closure"}, function()
 	assert(iscclosure(print) == true, "Function 'print' should be a C closure")
 	assert(iscclosure(function() end) == false, "Executor function should not be a C closure")
 end)
 
-test("islclosure", {}, function()
+test("islclosure", {"is_l_closure"}, function()
 	assert(islclosure(print) == false, "Function 'print' should not be a Lua closure")
 	assert(islclosure(function() end) == true, "Executor function should be a Lua closure")
 end)
 
-test("isexecutorclosure", {"checkclosure", "isourclosure"}, function()
+test("isexecutorclosure", {"checkclosure", "isourclosure", "is_executor_closure", "is_our_closure"}, function()
 	assert(isexecutorclosure(isexecutorclosure) == true, "Did not return true for an executor global")
 	assert(isexecutorclosure(newcclosure(function() end)) == true, "Did not return true for an executor C closure")
 	assert(isexecutorclosure(function() end) == true, "Did not return true for an executor Luau closure")
@@ -532,7 +532,7 @@ test("isfolder", {}, function()
 	assert(isfolder(".tests/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfolder(".tests/doesnotexist.exe")) .. ")")
 end)
 
-test("delfolder", {}, function()
+test("delfolder", {"deletefolder"}, function()
 	makefolder(".tests/delfolder")
 	delfolder(".tests/delfolder")
 	assert(isfolder(".tests/delfolder") == false, "Failed to delete folder (isfolder = " .. tostring(isfolder(".tests/delfolder")) .. ")")
@@ -585,7 +585,7 @@ test("fireclickdetector", {}, function()
 	fireclickdetector(detector, 50, "MouseHoverEnter")
 end)
 
-test("getcallbackvalue", {}, function()
+test("getcallbackvalue", {"get_callback_value", "getcbvalue", "getcallbackmember"}, function()
 	local bindable = Instance.new("BindableFunction")
 	local function test()
 	end
@@ -593,7 +593,7 @@ test("getcallbackvalue", {}, function()
 	assert(getcallbackvalue(bindable, "OnInvoke") == test, "Did not return the correct value")
 end)
 
-test("getconnections", {}, function()
+test("getconnections", {"get_signal_cons"}, function()
 	local types = {
 		Enabled = "boolean",
 		ForeignState = "boolean",
@@ -623,7 +623,7 @@ test("getcustomasset", {}, function()
 	assert(string.match(contentId, "rbxasset://") == "rbxasset://", "Did not return an rbxasset url")
 end)
 
-test("gethiddenproperty", {}, function()
+test("gethiddenproperty", {"gethiddenprop", "gethiddenprops"}, function()
 	local fire = Instance.new("Fire")
 	local property, isHidden = gethiddenproperty(fire, "size_xml")
 	assert(property == 5, "Did not return the correct value")
@@ -637,7 +637,7 @@ test("sethiddenproperty", {}, function()
 	assert(gethiddenproperty(fire, "size_xml") == 10, "Did not set the hidden property")
 end)
 
-test("gethui", {}, function()
+test("gethui", {"get_hidden_gui"}, function()
 	assert(typeof(gethui()) == "Instance", "Did not return an Instance")
 end)
 
@@ -645,7 +645,7 @@ test("getinstances", {}, function()
 	assert(getinstances()[1]:IsA("Instance"), "The first value is not an Instance")
 end)
 
-test("getnilinstances", {}, function()
+test("getnilinstances", {"get_nil_instances"}, function()
 	assert(getnilinstances()[1]:IsA("Instance"), "The first value is not an Instance")
 	assert(getnilinstances()[1].Parent == nil, "The first value is not parented to nil")
 end)
@@ -665,7 +665,7 @@ test("setscriptable", {}, function()
 	assert(isscriptable(fire, "size_xml") == false, "⚠️⚠️ setscriptable persists between unique instances ⚠️⚠️")
 end)
 
-test("setrbxclipboard", {})
+test("setrbxclipboard", {"set_rbx_clipboard"})
 
 -- Metatable
 
@@ -702,7 +702,7 @@ test("isreadonly", {}, function()
 	assert(isreadonly(object), "Did not return true for a read-only table")
 end)
 
-test("setrawmetatable", {}, function()
+test("setrawmetatable", {"set_raw_metatable"}, function()
 	local object = setmetatable({}, { __index = function() return false end, __metatable = "Locked!" })
 	local objectReturned = setrawmetatable(object, { __index = function() return true end })
 	assert(object, "Did not return the original object")
@@ -728,14 +728,14 @@ test("identifyexecutor", {"getexecutorname"}, function()
 	return type(version) == "string" and "Returns version as a string" or "Does not return version"
 end)
 
-test("lz4compress", {}, function()
+test("lz4compress", {"lz4_compress"}, function()
 	local raw = "Hello, world!"
 	local compressed = lz4compress(raw)
 	assert(type(compressed) == "string", "Compression did not return a string")
 	assert(lz4decompress(compressed, #raw) == raw, "Decompression did not return the original string")
 end)
 
-test("lz4decompress", {}, function()
+test("lz4decompress", {"lz4_decompress"}, function()
 	local raw = "Hello, world!"
 	local compressed = lz4compress(raw)
 	assert(type(compressed) == "string", "Compression did not return a string")
@@ -758,9 +758,9 @@ test("request", {"http.request", "http_request"}, function()
 	return "User-Agent: " .. data["user-agent"]
 end)
 
-test("setclipboard", {"toclipboard"})
+test("setclipboard", {"set_clipboard", "toclipboard"})
 
-test("setfpscap", {}, function()
+test("setfpscap", {"set_fps_cap"}, function()
 	local renderStepped = game:GetService("RunService").RenderStepped
 	local function step()
 		renderStepped:Wait()
@@ -857,11 +857,11 @@ test("getsenv", {}, function()
 	assert(env.script == animate, "The script global is not identical to Character.Animate")
 end)
 
-test("getthreadidentity", {"getidentity", "getthreadcontext"}, function()
+test("getthreadidentity", {"getidentity", "get_thread_identity", "getthreadcontext", "get_thread_context"}, function()
 	assert(type(getthreadidentity()) == "number", "Did not return a number")
 end)
 
-test("setthreadidentity", {"setidentity", "setthreadcontext"}, function()
+test("setthreadidentity", {"setidentity", "set_thread_identity", "setthreadcontext", "set_thread_context"}, function()
 	local original = getthreadidentity()
 	local success, err = pcall(setthreadidentity, 3)
 	local changed = success and getthreadidentity() == 3
@@ -942,5 +942,413 @@ test("WebSocket.connect", {}, function()
 	end
 	ws:Close()
 end)
+
+-- Environment / GC
+
+test("getreg", {}, function()
+	assert(type(getreg()) == "table", "Did not return a table")
+end)
+
+test("getallthreads", {}, function()
+	local threads = getallthreads()
+	assert(type(threads) == "table", "Did not return a table")
+	assert(#threads > 0, "Did not return any threads")
+end)
+
+test("getinstancecache", {}, function()
+	local instanceCache = getinstancecache()
+	assert(type(instanceCache) == "table" or type(instanceCache) == "userdata", "Did not return a cache")
+end)
+
+test("filtergc", {}, function()
+	local found = filtergc("table", { Keys = { "__BetterUNCFilterProbe" } })
+	assert(type(found) == "table", "Did not return a table")
+end)
+
+test("isparallel", {"checkparallel"}, function()
+	assert(type(isparallel()) == "boolean", "Did not return a boolean")
+end)
+
+test("isexecutorthread", {"isourthread"}, function()
+	assert(isexecutorthread() == true, "The current thread should belong to the executor")
+end)
+
+-- Actors / Lua states
+
+test("getgamestate", {})
+
+test("getluastate", {})
+
+test("getactors", {"getallactors", "get_actors"})
+
+test("getactorstates", {})
+
+test("get_current_actor", {"getcurrentactor"})
+
+test("run_on_actor", {"runonactor"})
+
+test("create_comm_channel", {})
+
+test("get_comm_channel", {})
+
+test("getdeletedactors", {"get_deleted_actors"})
+
+test("getdestroyedactors", {"get_destroyed_actors"})
+
+-- Signals
+
+test("firesignal", {}, function()
+	local bindable = Instance.new("BindableEvent")
+	local fired = false
+	bindable.Event:Connect(function()
+		fired = true
+	end)
+	firesignal(bindable.Event)
+	task.wait()
+	assert(fired, "Did not fire the signal connections")
+end)
+
+test("replicatesignal", {})
+
+test("cansignalreplicate", {}, function()
+	local bindable = Instance.new("BindableEvent")
+	assert(type(cansignalreplicate(bindable.Event)) == "boolean", "Did not return a boolean")
+end)
+
+test("getsignalarguments", {}, function()
+	local bindable = Instance.new("BindableEvent")
+	assert(type(getsignalarguments(bindable.Event)) == "table", "Did not return a table")
+end)
+
+test("getsignalargumentsinfo", {}, function()
+	local bindable = Instance.new("BindableEvent")
+	assert(type(getsignalargumentsinfo(bindable.Event)) == "table", "Did not return a table")
+end)
+
+test("getsignalwhitelist", {}, function()
+	local whitelist = getsignalwhitelist()
+	assert(type(whitelist) == "table", "Did not return a table")
+end)
+
+local function testConnection()
+	local bindable = Instance.new("BindableEvent")
+	local callback = function() end
+	bindable.Event:Connect(callback)
+	return bindable, getconnections(bindable.Event)[1]
+end
+
+test("getconnectionfunction", {}, function()
+	local _, connection = testConnection()
+	assert(getconnectionfunction(connection) ~= nil, "Did not return the connection callback")
+end)
+
+test("getconnectionthread", {}, function()
+	local _, connection = testConnection()
+	assert(type(getconnectionthread(connection)) == "thread", "Did not return the connection thread")
+end)
+
+test("isconnectionenabled", {}, function()
+	local _, connection = testConnection()
+	assert(isconnectionenabled(connection) == true, "Did not return true for a new connection")
+end)
+
+test("setconnectionenabled", {}, function()
+	local _, connection = testConnection()
+	setconnectionenabled(connection, false)
+	assert(connection.Enabled == false, "Did not disable the connection")
+	setconnectionenabled(connection, true)
+end)
+
+test("isluaconnection", {}, function()
+	local _, connection = testConnection()
+	assert(type(isluaconnection(connection)) == "boolean", "Did not return a boolean")
+end)
+
+test("iswaitingconnection", {}, function()
+	local _, connection = testConnection()
+	assert(type(iswaitingconnection(connection)) == "boolean", "Did not return a boolean")
+end)
+
+test("isgamescriptconnection", {}, function()
+	local _, connection = testConnection()
+	assert(type(isgamescriptconnection(connection)) == "boolean", "Did not return a boolean")
+end)
+
+-- Instances
+
+test("getproperties", {"get_properties", "getprops"}, function()
+	local part = Instance.new("Part")
+	local properties = getproperties(part)
+	assert(type(properties) == "table", "Did not return a table")
+	assert(properties.Name == part.Name, "Did not include the Name property")
+end)
+
+test("gethiddenproperties", {"get_hidden_properties"}, function()
+	local fire = Instance.new("Fire")
+	assert(type(gethiddenproperties(fire)) == "table", "Did not return a table")
+end)
+
+test("isnetworkowner", {}, function()
+	assert(type(isnetworkowner(Instance.new("Part"))) == "boolean", "Did not return a boolean")
+end)
+
+test("getsimulationradius", {}, function()
+	assert(type(getsimulationradius()) == "number", "Did not return a number")
+end)
+
+test("firetouchinterest", {}, function()
+	local part = Instance.new("Part")
+	local transmitter = Instance.new("Part")
+	local touched = false
+	part.Touched:Connect(function()
+		touched = true
+	end)
+	firetouchinterest(part, transmitter, 0)
+	task.wait(0.1)
+	firetouchinterest(part, transmitter, 1)
+	task.wait(0.1)
+	assert(touched, "Did not fire the Touched signal")
+end)
+
+test("fireproximityprompt", {})
+
+test("getproximitypromptduration", {}, function()
+	local prompt = Instance.new("ProximityPrompt")
+	assert(type(getproximitypromptduration(prompt)) == "number", "Did not return a number")
+end)
+
+test("setproximitypromptduration", {}, function()
+	local prompt = Instance.new("ProximityPrompt")
+	setproximitypromptduration(prompt, 2)
+	assert(getproximitypromptduration(prompt) == 2, "Did not set the prompt duration")
+end)
+
+test("readbinarystring", {"readbinarystringpropertyvalue"})
+
+test("getbspval", {"readbspval"})
+
+test("getpcd", {})
+
+test("getpcdprop", {})
+
+-- Metatable / closures
+
+test("makereadonly", {"make_readonly"}, function()
+	local object = {}
+	makereadonly(object)
+	assert(isreadonly(object), "Did not make the table read-only")
+end)
+
+test("makewritable", {"make_writeable"}, function()
+	local object = {}
+	makereadonly(object)
+	makewritable(object)
+	assert(iswritable(object), "Did not make the table writable")
+end)
+
+test("iswritable", {}, function()
+	assert(iswritable({}) == true, "Did not return true for a writable table")
+end)
+
+test("isnewcclosure", {}, function()
+	assert(isnewcclosure(newcclosure(function() end)) == true, "Did not return true for a newcclosure")
+	assert(isnewcclosure(function() end) == false, "Did not return false for a Luau closure")
+end)
+
+test("iscustomcclosure", {})
+
+test("isfunctionhooked", {"is_function_hooked", "ishooked"}, function()
+	local original = function()
+		return true
+	end
+	local reference = hookfunction(original, function()
+		return false
+	end)
+	restorefunction(original)
+	assert(reference ~= nil, "Did not return the original function")
+end)
+
+test("restorefunction", {"restorefunc", "restoreclosure"}, function()
+	local original = function()
+		return 1
+	end
+	hookfunction(original, function()
+		return 2
+	end)
+	assert(original() == 2, "The hook was not applied")
+	restorefunction(original)
+	assert(original() == 1, "Did not restore the original function")
+end)
+
+test("hookproto", {})
+
+test("isprotohooked", {})
+
+test("restoreproto", {})
+
+test("setstackhidden", {})
+
+test("setnamecallmethod", {})
+
+-- Scripts
+
+test("decompile", {}, function()
+	local scripts = getscripts()
+	if #scripts == 0 then
+		unsupported("no scripts to decompile")
+	end
+	assert(type(decompile(scripts[1])) == "string", "Did not return a string")
+end)
+
+test("dumpbytecode", {}, function()
+	local dumped = dumpbytecode(function()
+		return 1
+	end)
+	assert(type(dumped) == "string" or type(dumped) == "table", "Did not return bytecode")
+end)
+
+test("getfunctionbytecode", {}, function()
+	local bytecode = getfunctionbytecode(function()
+		return 1
+	end)
+	if not bytecode then
+		unsupported("executor closures have no bytecode")
+	end
+	assert(type(bytecode) == "string", "Did not return a string")
+end)
+
+test("getfunctionhash", {}, function()
+	assert(type(getfunctionhash(function() end)) == "string", "Did not return a hash string")
+end)
+
+test("getscriptthread", {}, function()
+	local scripts = getrunningscripts()
+	if #scripts == 0 then
+		unsupported("no running scripts")
+	end
+	local thread = getscriptthread(scripts[1])
+	if not thread then
+		unsupported("the first running script has no thread")
+	end
+	assert(type(thread) == "thread", "Did not return a thread")
+end)
+
+test("getscriptfromthread", {}, function()
+	local scripts = getrunningscripts()
+	if #scripts == 0 then
+		unsupported("no running scripts")
+	end
+	local thread = getscriptthread(scripts[1])
+	if not thread then
+		unsupported("the first running script has no thread")
+	end
+	assert(getscriptfromthread(thread) == scripts[1], "Did not return the script the thread runs")
+end)
+
+test("getscriptsthatrun", {})
+
+test("getmenv", {}, function()
+	local modules = getloadedmodules()
+	if #modules == 0 then
+		unsupported("no loaded modules")
+	end
+	assert(type(getmenv(modules[1])) == "table", "Did not return a table")
+end)
+
+-- Network
+
+test("httpget", {}, function()
+	local response = httpget("https://httpbin.org/user-agent")
+	assert(type(response) == "string" or type(response) == "table", "Did not return a response")
+end)
+
+test("httppost", {}, function()
+	local response = httppost("https://httpbin.org/post", "betterunc")
+	assert(type(response) == "string" or type(response) == "table", "Did not return a response")
+end)
+
+-- Console
+
+test("rconsoleinfo", {})
+
+test("rconsolewarn", {})
+
+test("rconsoleerr", {})
+
+test("rconsolehide", {})
+
+test("rconsoleshow", {})
+
+-- Encoding / compression
+
+test("base64encode", {"base64_encode"}, function()
+	assert(base64encode("test") == "dGVzdA==", "Base64 encoding failed")
+end)
+
+test("base64decode", {"base64_decode"}, function()
+	assert(base64decode("dGVzdA==") == "test", "Base64 decoding failed")
+end)
+
+test("zstdcompress", {"zstd_compress"}, function()
+	local compressed = zstdcompress("Hello, world!")
+	assert(type(compressed) == "string", "Compression did not return a string")
+	assert(zstddecompress(compressed) == "Hello, world!", "Decompression did not return the original string")
+end)
+
+test("zstddecompress", {"zstd_decompress"}, function()
+	local compressed = zstdcompress("Hello, world!")
+	assert(zstddecompress(compressed) == "Hello, world!", "Decompression did not return the original string")
+end)
+
+-- Miscellaneous
+
+test("getfflag", {}, function()
+	local value = getfflag("DFIntTaskSchedulerTargetFps")
+	assert(value == nil or type(value) == "string" or type(value) == "number", "Did not return a string, number or nil")
+end)
+
+test("setfflag", {})
+
+test("getfpscap", {"get_fps_cap"}, function()
+	assert(type(getfpscap()) == "number", "Did not return a number")
+end)
+
+test("gethwid", {}, function()
+	local id = gethwid()
+	assert(type(id) == "string" and #id > 0, "Did not return a hardware id")
+end)
+
+test("getmousepos", {}, function()
+	local x, y = getmousepos()
+	assert(type(x) == "number" and type(y) == "number", "Did not return two numbers")
+end)
+
+test("iswindowactive", {}, function()
+	assert(type(iswindowactive()) == "boolean", "Did not return a boolean")
+end)
+
+test("getcallstack", {}, function()
+	assert(type(getcallstack()) == "table", "Did not return a table")
+end)
+
+test("getobjects", {})
+
+test("glooperror", {})
+
+test("detour_function", {"detourfunction"})
+
+test("is_delta_closure", {})
+
+test("isdeltafunction", {})
+
+test("get_renderstepped_list", {"getrendersteppedlist", "getrenderstepcallbacks"})
+
+test("clear_teleport_queue", {"clearteleportqueue", "clearqueue_on_teleport", "clearqueueonteleport"})
+
+test("keypress", {})
+
+test("keyrelease", {})
+
+test("keyclick", {"keytap"})
 
 return run()
