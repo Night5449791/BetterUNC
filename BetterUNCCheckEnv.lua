@@ -12,6 +12,58 @@
 local passes, fails, skipped, noTest, missingAliases = 0, 0, 0, 0, 0
 local queue = {}
 
+local uncTests = {
+	["Drawing"] = true, ["Drawing.Fonts"] = true, ["Drawing.new"] = true, ["WebSocket"] = true,
+	["WebSocket.connect"] = true, ["appendfile"] = true, ["cache.invalidate"] = true,
+	["cache.iscached"] = true, ["cache.replace"] = true, ["checkcaller"] = true,
+	["cleardrawcache"] = true, ["clonefunction"] = true, ["cloneref"] = true,
+	["compareinstances"] = true, ["crypt.base64decode"] = true, ["crypt.base64encode"] = true,
+	["crypt.decrypt"] = true, ["crypt.encrypt"] = true, ["crypt.generatebytes"] = true,
+	["crypt.generatekey"] = true, ["crypt.hash"] = true, ["debug.getconstant"] = true,
+	["debug.getconstants"] = true, ["debug.getinfo"] = true, ["debug.getproto"] = true,
+	["debug.getprotos"] = true, ["debug.getstack"] = true, ["debug.getupvalue"] = true,
+	["debug.getupvalues"] = true, ["debug.setconstant"] = true, ["debug.setstack"] = true,
+	["debug.setupvalue"] = true, ["delfile"] = true, ["delfolder"] = true, ["dofile"] = true,
+	["fireclickdetector"] = true, ["getcallbackvalue"] = true, ["getcallingscript"] = true,
+	["getconnections"] = true, ["getcustomasset"] = true, ["getgc"] = true, ["getgenv"] = true,
+	["gethiddenproperty"] = true, ["gethui"] = true, ["getinstances"] = true,
+	["getloadedmodules"] = true, ["getnamecallmethod"] = true, ["getnilinstances"] = true,
+	["getrawmetatable"] = true, ["getrenderproperty"] = true, ["getrenv"] = true,
+	["getrunningscripts"] = true, ["getscriptbytecode"] = true, ["getscriptclosure"] = true,
+	["getscripthash"] = true, ["getscripts"] = true, ["getsenv"] = true, ["getthreadidentity"] = true,
+	["hookfunction"] = true, ["hookmetamethod"] = true, ["identifyexecutor"] = true,
+	["iscclosure"] = true, ["isexecutorclosure"] = true, ["isfile"] = true, ["isfolder"] = true,
+	["islclosure"] = true, ["isrbxactive"] = true, ["isreadonly"] = true, ["isrenderobj"] = true,
+	["isscriptable"] = true, ["listfiles"] = true, ["loadfile"] = true, ["loadstring"] = true,
+	["lz4compress"] = true, ["lz4decompress"] = true, ["makefolder"] = true, ["messagebox"] = true,
+	["mouse1click"] = true, ["mouse1press"] = true, ["mouse1release"] = true, ["mouse2click"] = true,
+	["mouse2press"] = true, ["mouse2release"] = true, ["mousemoveabs"] = true,
+	["mousemoverel"] = true, ["mousescroll"] = true, ["newcclosure"] = true,
+	["queue_on_teleport"] = true, ["rconsoleclear"] = true, ["rconsolecreate"] = true,
+	["rconsoledestroy"] = true, ["rconsoleinput"] = true, ["rconsoleprint"] = true,
+	["rconsolesettitle"] = true, ["readfile"] = true, ["request"] = true, ["setclipboard"] = true,
+	["setfpscap"] = true, ["sethiddenproperty"] = true, ["setrawmetatable"] = true,
+	["setrbxclipboard"] = true, ["setreadonly"] = true, ["setrenderproperty"] = true,
+	["setscriptable"] = true, ["setthreadidentity"] = true, ["writefile"] = true,
+}
+
+local debuncTests = {
+	["Drawing.new"] = true, ["cache.invalidate"] = true, ["checkcaller"] = true, ["cloneref"] = true,
+	["compareinstances"] = true, ["crypt.encrypt"] = true, ["debug.getconstants"] = true,
+	["debug.getinfo"] = true, ["debug.getproto"] = true, ["debug.getstack"] = true,
+	["delfolder"] = true, ["getcallingscript"] = true, ["getfflag"] = true,
+	["getfunctionhash"] = true, ["gethiddenproperty"] = true, ["getnamecallmethod"] = true,
+	["getrawmetatable"] = true, ["getrenv"] = true, ["getscriptbytecode"] = true,
+	["getscriptclosure"] = true, ["getscriptfromthread"] = true, ["getscriptthread"] = true,
+	["getsenv"] = true, ["getthreadidentity"] = true, ["hookfunction"] = true,
+	["hookmetamethod"] = true, ["hookproto"] = true, ["isfile"] = true, ["isfolder"] = true,
+	["islclosure"] = true, ["isprotohooked"] = true, ["keyrelease"] = true, ["listfiles"] = true,
+	["lz4compress"] = true, ["lz4decompress"] = true, ["makefolder"] = true, ["newcclosure"] = true,
+	["rconsolecreate"] = true, ["readfile"] = true, ["request"] = true, ["restorefunction"] = true,
+	["restoreproto"] = true, ["run_on_actor"] = true, ["setclipboard"] = true, ["setfpscap"] = true,
+	["setstackhidden"] = true, ["setthreadidentity"] = true, ["writefile"] = true,
+}
+
 local function getGlobal(path)
 	local value = getfenv(0)
 
@@ -54,12 +106,14 @@ local function runTest(entry)
 	local name, callback = entry.name, entry.callback
 
 	if not callback then
+		entry.result = "untested"
 		noTest += 1
 		print("⏺️ " .. name)
 		return
 	end
 
 	if getGlobal(name) == nil then
+		entry.result = "fail"
 		fails += 1
 		warn("⛔ " .. name)
 		return
@@ -68,12 +122,15 @@ local function runTest(entry)
 	local success, result = pcall(callback)
 
 	if success then
+		entry.result = "pass"
 		passes += 1
 		print("✅ " .. name .. (type(result) == "string" and " • " .. result or ""))
 	elseif type(result) == "table" and result.unsupported then
+		entry.result = "unsupported"
 		skipped += 1
 		print("⏭️ " .. name .. " • " .. result.unsupported)
 	else
+		entry.result = "fail"
 		fails += 1
 		warn("⛔ " .. name .. " failed: " .. tostring(result))
 	end
@@ -86,13 +143,33 @@ local function run()
 		reportMissingAliases(entry.aliases)
 	end
 
-	local total = passes + fails
-	local rate = total > 0 and math.round(passes / total * 100) or 0
+	local function score(subset)
+		local scored, total = 0, 0
+
+		for _, entry in ipairs(queue) do
+			if subset == nil or subset[entry.name] then
+				if entry.result == "pass" then
+					scored += 1
+					total += 1
+				elseif entry.result == "fail" then
+					total += 1
+				end
+			end
+		end
+
+		return total > 0 and math.round(scored / total * 100) or 0, scored, total
+	end
+
+	local uncRate, uncScored, uncTotal = score(uncTests)
+	local debRate, debScored, debTotal = score(debuncTests)
+	local betterRate, betterScored, betterTotal = score(nil)
 
 	print("\n")
 
 	print("UNC Summary")
-	print("✅ Tested with a " .. rate .. "% success rate (" .. passes .. " out of " .. total .. ")")
+	print(("🟦 UNC Score: %d%% (%d of %d)"):format(uncRate, uncScored, uncTotal))
+	print(("🟪 debUNC Score: %d%% (%d of %d)"):format(debRate, debScored, debTotal))
+	print(("🟩 BetterUNC Score: %d%% (%d of %d)"):format(betterRate, betterScored, betterTotal))
 	print("⛔ " .. fails .. " tests failed")
 	print("⏭️ " .. skipped .. " tests unsupported")
 	print("⚠️ " .. missingAliases .. " globals are missing aliases")
@@ -107,7 +184,9 @@ local function run()
 		skipped = skipped,
 		noTest = noTest,
 		missingAliases = missingAliases,
-		rate = rate,
+		unc = { rate = uncRate, scored = uncScored, total = uncTotal },
+		debunc = { rate = debRate, scored = debScored, total = debTotal },
+		betterunc = { rate = betterRate, scored = betterScored, total = betterTotal },
 	}
 end
 
