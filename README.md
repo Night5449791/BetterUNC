@@ -26,5 +26,13 @@ NOTICE: If you, as a product owner, do not have all of these functions but yet s
 
 You can run the Better UNC environment checking script to see how well your executor environment supports the UNC standard. Find the script [here.](BetterUNCCheckEnv.lua) The script determines what is missing, and writes the results to file under workspace.
 
+## Loadstring
+
+```lua
+loadstring(game:HttpGet('https://raw.githubusercontent.com/Night5449791/BetterUNC/refs/heads/main/BetterUNCCheckEnv.lua'))()
+```
+
+If your executor fails on game:HttpGet , you should switch a executor atp due to expecting most stuffs to be not working.
+
 ## Contributing
 No need to contribute, this repo is fully vibecoded dedicated for a better unc experience.

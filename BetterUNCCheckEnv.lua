@@ -85,10 +85,12 @@ local function runTest(entry)
 		print("✅ " .. name .. (type(result) == "string" and " • " .. result or ""))
 	elseif type(result) == "table" and result.unsupported then
 		entry.result = "unsupported"
+		entry.message = result.unsupported
 		skipped += 1
 		print("⏭️ " .. name .. " • " .. result.unsupported)
 	else
 		entry.result = "fail"
+		entry.message = tostring(result)
 		fails += 1
 		warn("⛔ " .. name .. " failed: " .. tostring(result))
 	end
@@ -124,7 +126,7 @@ local function run()
 
 	print("\n")
 
-	print("UNC Summary")
+	print("Better UNC Summary")
 	print(("🟦 UNC Score: %d%% (%d of %d)"):format(uncRate, uncScored, uncTotal))
 	print(("🟪 debUNC Score: %d%% (%d of %d)"):format(debRate, debScored, debTotal))
 	print(("🟩 BetterUNC Score: %d%% (%d of %d)"):format(betterRate, betterScored, betterTotal))
@@ -145,13 +147,97 @@ local function run()
 		unc = { rate = uncRate, scored = uncScored, total = uncTotal },
 		debunc = { rate = debRate, scored = debScored, total = debTotal },
 		betterunc = { rate = betterRate, scored = betterScored, total = betterTotal },
+		entries = queue,
 	}
+end
+
+local function showGui(summary)
+	local ok, iris = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/Night5449791/BetterIris/main/loader.lua"))()
+	end)
+
+	if not ok or type(iris) ~= "table" then
+		warn("Could not load BetterIris, the results are only in the console")
+		return
+	end
+
+	pcall(function()
+		iris.Init()
+	end)
+
+	local filter = iris.State("all")
+	local size = iris.State(Vector2.new(640, 480))
+
+	iris:Connect(function()
+		iris.Window({"Better UNC"}, { size = size })
+		iris.Text({
+			("UNC %d%% (%d/%d)  debUNC %d%% (%d/%d)  BetterUNC %d%% (%d/%d)"):format(
+				summary.unc.rate, summary.unc.scored, summary.unc.total,
+				summary.debunc.rate, summary.debunc.scored, summary.debunc.total,
+				summary.betterunc.rate, summary.betterunc.scored, summary.betterunc.total
+			),
+		})
+
+		if iris.Button({"All"}).clicked() then
+			filter:set("all")
+		end
+		iris.SameLine()
+		if iris.Button({"Failing"}).clicked() then
+			filter:set("fail")
+		end
+		iris.SameLine()
+		if iris.Button({"UNC"}).clicked() then
+			filter:set("unc")
+		end
+		iris.SameLine()
+		if iris.Button({"debUNC"}).clicked() then
+			filter:set("debunc")
+		end
+		iris.SameLine()
+		if iris.Button({"BetterUNC"}).clicked() then
+			filter:set("betterunc")
+		end
+
+		local icons = { pass = "✅", fail = "⛔", unsupported = "⏭️", untested = "⏺️" }
+		local shown = filter:get()
+
+		iris.Table({4, true, true})
+		iris.NextHeaderColumn()
+		iris.Text({"Test"})
+		iris.NextHeaderColumn()
+		iris.Text({"Suite"})
+		iris.NextHeaderColumn()
+		iris.Text({"Result"})
+		iris.NextHeaderColumn()
+		iris.Text({"Message"})
+
+		for _, entry in ipairs(summary.entries) do
+			local result = entry.result or "untested"
+			local suites = (entry.suites.unc and "U" or "") .. (entry.suites.debunc and "D" or "") .. (entry.suites.betterunc and "B" or "")
+			local include = shown == "all" or (shown == "fail" and result == "fail") or entry.suites[shown] == true
+
+			if include then
+				iris.NextRow()
+				iris.NextColumn()
+				iris.Text({entry.name})
+				iris.NextColumn()
+				iris.Text({"[" .. suites .. "]"})
+				iris.NextColumn()
+				iris.Text({icons[result]})
+				iris.NextColumn()
+				iris.Text({((entry.message or ""):gsub("\n.*", ""))})
+			end
+		end
+		iris.End()
+		iris.End()
+	end)
 end
 
 print("\n")
 
-print("UNC Environment Check")
+print("Better UNC Environment Check")
 print("✅ - Pass, ⛔ - Fail, ⏭️ - Unsupported, ⏺️ - No test, ⚠️ - Missing aliases\n")
+print("[U] - UNC, [D] - debUNC, [B] - betterUNC. [U/D/B] - tests that UNC/debUNC/betterUNC have self solution.\n")
 
 --[[
 	Test of Better UNC
@@ -161,8 +247,15 @@ print("✅ - Pass, ⛔ - Fail, ⏭️ - Unsupported, ⏺️ - No test, ⚠️ - 
 test("cache.invalidate", {}, function()
 	local container = Instance.new("Folder")
 	local part = Instance.new("Part", container)
+	if not rawequal(part, container:FindFirstChild("Part")) then
+		unsupported("Looking up the part gave a new ref even before invalidating")
+	end
 	cache.invalidate(container:FindFirstChild("Part"))
-	assert(part ~= container:FindFirstChild("Part"), "Reference `part` could not be invalidated")
+	local newReference = container:FindFirstChild("Part")
+	assert(part ~= newReference, "Reference `part` could not be invalidated")
+	part.Name = "debUNC"
+	assert(newReference and newReference.Name == "debUNC", "The new reference does not point to the same part")
+	container:Destroy()
 end, true)
 
 test("cache.iscached", {}, function()
@@ -173,18 +266,28 @@ test("cache.iscached", {}, function()
 end)
 
 test("cache.replace", {}, function()
-	local part = Instance.new("Part")
+	local folder = Instance.new("Folder")
+	local part = Instance.new("Part", folder)
 	local fire = Instance.new("Fire")
 	cache.replace(part, fire)
 	assert(part ~= fire, "Part was not replaced with Fire")
-end)
+	assert(folder:FindFirstChildWhichIsA("Instance") == fire, "Looking up the part still gave back the part instead of the fire")
+	assert(fire.Parent == nil, "The fire was moved into the folder instead of replacing the part's ref")
+	assert(#folder:GetChildren() == 1, "The folder does not have exactly one child")
+	folder:Destroy()
+end, true)
 
 test("cloneref", {"clonereference"}, function()
 	local part = Instance.new("Part")
 	local clone = cloneref(part)
+	assert(typeof(clone) == "Instance", "Did not return an Instance")
 	assert(part ~= clone, "Clone should not be equal to original")
+	assert(not rawequal(clone, part), "Clone should not be rawequal to the original")
 	clone.Name = "Test"
 	assert(part.Name == "Test", "Clone should have updated the original")
+	local position = Vector3.new(69, 67, 420)
+	part.Position = position
+	assert(clone:GetPivot().Position == position, "Setting a property on the original did not update the clone")
 end, true)
 
 test("compareinstances", {}, function()
@@ -192,6 +295,7 @@ test("compareinstances", {}, function()
 	local clone = cloneref(part)
 	assert(part ~= clone, "Clone should not be equal to original")
 	assert(compareinstances(part, clone), "Clone should be equal to original when using compareinstances()")
+	assert(not compareinstances(part, Instance.new("Part")), "Two different parts should not be equal")
 end, true)
 
 -- Closures
@@ -232,7 +336,18 @@ local function shallowEqual(t1, t2)
 end
 
 test("checkcaller", {}, function()
-	assert(checkcaller(), "Main scope should return true")
+	assert(checkcaller() == true, "Main scope should return true")
+	local spawned
+	task.spawn(function()
+		spawned = checkcaller()
+	end)
+	task.wait()
+	assert(spawned == true, "task.spawn from the executor should return true")
+	assert(checkcaller() == true, "Task wait should not change the result")
+	local success, result = pcall(function()
+		return checkcaller()
+	end)
+	assert(success and result == true, "Should return true inside of pcall")
 end, true)
 
 test("clonefunction", {"clonefunc"}, function()
@@ -564,6 +679,9 @@ end)
 test("isfile", {}, function()
 	writefile(".betterunc/isfile.txt", "success")
 	assert(isfile(".betterunc/isfile.txt") == true, "Did not return true for a file")
+	delfile(".betterunc/isfile.txt")
+	assert(isfile(".betterunc/isfile.txt") == false, "Did not return false after the file was deleted")
+	writefile(".betterunc/isfile.txt", "success")
 	assert(isfile(".betterunc") == false, "Did not return false for a folder")
 	assert(isfile(".betterunc/doesnotexist.exe") == false, "Did not return false for a nonexistent path (got " .. tostring(isfile(".betterunc/doesnotexist.exe")) .. ")")
 end, true)
@@ -738,10 +856,11 @@ test("getnamecallmethod", {}, function()
 end, true)
 
 test("isreadonly", {}, function()
+	assert(isreadonly({}) == false, "Did not return false for a normal table")
 	local object = {}
 	table.freeze(object)
 	assert(isreadonly(object), "Did not return true for a read-only table")
-end)
+end, true)
 
 test("setrawmetatable", {"set_raw_metatable"}, function()
 	local object = setmetatable({}, { __index = function() return false end, __metatable = "Locked!" })
@@ -824,13 +943,41 @@ test("getgc", {}, function()
 	local gc = getgc()
 	assert(type(gc) == "table", "Did not return a table")
 	assert(#gc > 0, "Did not return a table with any values")
-end)
+	local holder = {table = {}, ["function"] = function() end}
+	local collected = getgc(true)
+	assert(table.find(collected, holder["function"]), "Did not find a new function")
+	assert(table.find(collected, holder.table), "Did not find a new table when including tables")
+	local seen = {}
+	for _, value in ipairs(getgc(false)) do
+		assert(type(value) ~= "table", "Returned a table even though tables were not asked for")
+		assert(not seen[value], "Returned the same value twice")
+		seen[value] = true
+	end
+	local fired = {}
+	local proxy = newproxy(true)
+	local metatable = getmetatable(proxy)
+	for _, metamethod in ipairs({"__index", "__newindex", "__tostring", "__len", "__unm", "__add", "__eq", "__lt", "__le", "__concat", "__call"}) do
+		metatable[metamethod] = function()
+			fired[#fired + 1] = metamethod
+		end
+	end
+	getgc(true)
+	getgc(false)
+	assert(#fired == 0, "Ran " .. table.concat(fired, ", ") .. " on a userdata it collected")
+end, true)
 
 test("getgenv", {}, function()
 	getgenv().__TEST_GLOBAL = true
 	assert(__TEST_GLOBAL, "Failed to set a global variable")
 	getgenv().__TEST_GLOBAL = nil
-end)
+	local key = "debUNC" .. tostring(math.random(1, 1e6))
+	getgenv()[key] = true
+	assert(loadstring("return " .. key)(), "A global in the environment was not readable by another chunk")
+	getgenv()[key] = nil
+	for name in pairs(getfenv()) do
+		assert(getgenv()[name], "The environment is missing '" .. name .. "'")
+	end
+end, true)
 
 test("getloadedmodules", {}, function()
 	local modules = getloadedmodules()
@@ -842,6 +989,14 @@ end)
 
 test("getrenv", {}, function()
 	assert(_G ~= getrenv()._G, "The variable _G in the executor is identical to _G in the game")
+	local environment = getrenv()
+	for _, name in ipairs({"delay", "elapsedTime", "printidentity", "settings", "spawn", "stats", "tick", "time", "typeof", "UserSettings", "version", "wait", "warn", "ypcall", "Enum", "game", "shared", "_G", "workspace"}) do
+		assert(environment[name] ~= nil, "The game environment is missing '" .. name .. "'")
+	end
+	local key = "debUNC" .. tostring(math.random(1, 1e6))
+	environment[key] = true
+	assert(getrenv()[key], "Setting a variable in the game environment did not persist")
+	environment[key] = nil
 end, true)
 
 test("getrunningscripts", {}, function()
@@ -1392,4 +1547,198 @@ debtest("keyrelease", {})
 
 btest("keyclick", {"keytap"})
 
-return run()
+-- debUNC exclusive
+
+local function waitFor(check, timeout)
+	local start = os.clock()
+
+	repeat
+		task.wait()
+	until check() or os.clock() - start >= timeout
+
+	return check()
+end
+
+local function callAsync(fn, ...)
+	local results
+	local thread = task.spawn(function(...)
+		results = table.pack(pcall(fn, ...))
+	end, ...)
+	assert(coroutine.status(thread) ~= "dead", "It finished before returning, so it blocks like the normal version")
+	assert(waitFor(function()
+		return results ~= nil
+	end, 5), "It never finished")
+	assert(results[1], results[2])
+	return table.unpack(results, 2, results.n)
+end
+
+debtest("crypt.random", {}, function()
+	local length = math.random(8, 64)
+	local bytes = crypt.random(length)
+	assert(#bytes == length, "Did not return the requested number of bytes")
+	assert(crypt.random(length) ~= bytes, "Generated the same bytes twice")
+	local values = {}
+	for byte in crypt.random(64):gmatch(".") do
+		values[byte] = true
+	end
+	local different = 0
+	for _ in values do
+		different += 1
+	end
+	assert(different > 8, "64 random bytes only had " .. different .. " different values")
+end)
+
+debtest("crypt.hmac", {}, function()
+	assert(crypt.hmac("key", "The quick brown fox jumps over the lazy dog", "sha256") == "97yD9DBThCSxMpjmqm+xQ+9NWaFJRhdZl0edvC0aPNg=", "Did not return the known sha256 hmac")
+	assert(crypt.hmac("Jefe", "what do ya want for nothing?", "sha256") == "W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=", "Did not return the second known sha256 hmac")
+	local data = tostring(math.random(1, 1e9))
+	assert(crypt.hmac("key", data, "sha256") == crypt.hmac("key", data, "sha256"), "The same key and data gave different results")
+	assert(crypt.hmac("key", data, "sha256") ~= crypt.hmac("other key", data, "sha256"), "Two different keys gave the same result")
+end)
+
+debtest("debug.isvalidlevel", {}, function()
+	assert(debug.isvalidlevel(1) == true, "Level 1 should be valid")
+	assert(debug.isvalidlevel(500) == false, "Level 500 should not be valid")
+	local depth = 1
+	while debug.info(depth, "f") do
+		depth += 1
+	end
+	assert(debug.isvalidlevel(depth - 1) == true, "The last existing level should be valid")
+	assert(debug.isvalidlevel(depth) == false, "A level past the stack should not be valid")
+end)
+
+debtest("getfilesize", {}, function()
+	local text = string.rep("debUNC", math.random(1, 100))
+	writefile(".betterunc/getfilesize.txt", text)
+	assert(getfilesize(".betterunc/getfilesize.txt") == #text, "Did not return the size of the file")
+	pcall(delfile, ".betterunc/getfilesize.txt")
+end)
+
+debtest("getfflagtype", {}, function()
+	assert(getfflagtype("DebugGraphicsPreferVulkan") == "bool", "Did not return bool for a boolean flag")
+	assert(getfflagtype("TaskSchedulerTargetFps") == "int", "Did not return int for a number flag")
+end)
+
+debtest("makewriteable", {}, function()
+	local object = {}
+	makereadonly(object)
+	makewriteable(object)
+	assert(iswritable(object), "Did not make the table writable")
+end)
+
+debtest("appendfileasync", {}, function()
+	writefile(".betterunc/appendfileasync.txt", "debUNC")
+	callAsync(appendfileasync, ".betterunc/appendfileasync.txt", "1")
+	assert(waitFor(function()
+		return readfile(".betterunc/appendfileasync.txt") == "debUNC1"
+	end, 2), "The text wasn't added to the end of the file")
+	pcall(delfile, ".betterunc/appendfileasync.txt")
+end)
+
+debtest("readfileasync", {}, function()
+	local text = tostring(math.random())
+	writefile(".betterunc/readfileasync.txt", text)
+	assert(callAsync(readfileasync, ".betterunc/readfileasync.txt") == text, "Did not return the text read from the file")
+	pcall(delfile, ".betterunc/readfileasync.txt")
+end)
+
+debtest("writefileasync", {}, function()
+	local text = tostring(math.random())
+	callAsync(writefileasync, ".betterunc/writefileasync.txt", text)
+	assert(waitFor(function()
+		return readfile(".betterunc/writefileasync.txt") == text
+	end, 2), "The text wasn't written to the file")
+	pcall(delfile, ".betterunc/writefileasync.txt")
+end)
+
+debtest("loadfileasync", {}, function()
+	local value = math.random()
+	writefile(".betterunc/loadfileasync.txt", "return " .. value)
+	local loaded = callAsync(loadfileasync, ".betterunc/loadfileasync.txt")
+	assert(type(loaded) == "function", "Did not return a function")
+	assert(loaded() == value, "The loaded file did not return the written value")
+	pcall(delfile, ".betterunc/loadfileasync.txt")
+end)
+
+debtest("debug.getregistry", {}, function()
+	local registry = debug.getregistry()
+	assert(type(registry) == "table", "Did not return a table")
+	local hasThread = false
+	for _, value in registry do
+		if typeof(value) == "thread" then
+			hasThread = true
+			break
+		end
+	end
+	assert(hasThread, "The registry should hold at least one thread")
+end)
+
+debtest("debug.info", {}, function()
+	assert(typeof(debug.info) == "function", "Scripts get a debug library without info")
+	assert(debug.info(print, "s") == "[C]", "The source of print should be [C]")
+	local function getCaller()
+		return debug.info(2, "f")
+	end
+	local function namedFunction(a, b, ...)
+		return {
+			debug.info(1, "f"),
+			getCaller(),
+			debug.info(1, "l"),
+			debug.info(1, "l"),
+			select("#", debug.info(1000, "f")),
+		}
+	end
+	local results = namedFunction()
+	assert(results[1] == namedFunction, "Level 1 with 'f' didn't give the running function")
+	assert(results[2] == namedFunction, "Level 2 with 'f' didn't give the calling function")
+	assert(typeof(results[3]) == "number" and results[4] == results[3] + 1, "Two calls with 'l' on back to back lines should be 1 line apart")
+	assert(results[5] == 0, "A level past the top of the stack should give 0 values")
+	assert(debug.info(namedFunction, "n") == "namedFunction", "The name of a named local function")
+	local arity, variadic = debug.info(namedFunction, "a")
+	assert(arity == 2, "The number of parameters with 'a'")
+	assert(variadic == true, "Whether the function is variadic with 'a'")
+	local source = debug.info(namedFunction, "s")
+	assert(typeof(source) == "string" and source ~= "[C]", "The source of a Lua function should be its script")
+	assert(source == debug.info(1, "s"), "The source of a function from the same script as this test")
+	local combined = table.pack(debug.info(namedFunction, "na"))
+	local reversed = table.pack(debug.info(namedFunction, "an"))
+	assert(combined.n == 3 and combined[1] == "namedFunction" and combined[2] == 2 and combined[3] == true, "'na' should give the name then the arity")
+	assert(reversed.n == 3 and reversed[1] == 2 and reversed[2] == true and reversed[3] == "namedFunction", "'an' should give the arity then the name")
+end)
+
+debtest("debug.setinfo", {}, function()
+	local function target() end
+	local name = "debUNC" .. math.random(1, 1e6)
+	debug.setinfo(target, {name = name})
+	assert(debug.info(target, "n") == name, "Did not set the function's name")
+end)
+
+debtest("debug.getcallstack", {}, function()
+	local function inner()
+		return debug.getcallstack()
+	end
+	local function outer()
+		return inner()
+	end
+	local stack = outer()
+	assert(type(stack) == "table", "Did not return a table")
+	assert(stack[1].func == inner and stack[2].func == outer, "The running functions aren't in order")
+	assert(typeof(stack[1].currentline) == "number", "The stack entry for the calling function doesn't have a currentline number")
+end)
+
+debtest("movefile", {}, function()
+	local text = tostring(math.random())
+	makefolder(".betterunc/movefile")
+	writefile(".betterunc/movefile.txt", text)
+	movefile(".betterunc/movefile.txt", ".betterunc/movefile/movefile.txt")
+	assert(not isfile(".betterunc/movefile.txt"), "The old file still exists")
+	assert(readfile(".betterunc/movefile/movefile.txt") == text, "The moved file's text changed")
+	pcall(delfile, ".betterunc/movefile/movefile.txt")
+	pcall(delfolder, ".betterunc/movefile")
+end)
+
+local summary = run()
+
+pcall(showGui, summary)
+
+return summary
