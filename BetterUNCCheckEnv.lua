@@ -6,7 +6,7 @@
 	| |_/ /  __/ |_| ||  __/ |  | |_| | |\  | \__/\
 	\____/ \___|\__|\__\___|_|   \___/\_| \_/\____/
 	Loader
-	loadstring(game:HttpGet('https://raw.githubusercontent.com/Night5449791/BetterUNC/refs/heads/main/BetterUNCCheckEnv.lua'))	
+	loadstring(game:HttpGet('https://raw.githubusercontent.com/Night5449791/BetterUNC/refs/heads/main/BetterUNCCheckEnv.lua'))()
 ]]
 
 local passes, fails, skipped, noTest, missingAliases = 0, 0, 0, 0, 0
