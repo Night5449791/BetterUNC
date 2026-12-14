@@ -11,9 +11,10 @@
 
 local passes, fails, skipped, noTest, missingAliases = 0, 0, 0, 0, 0
 local queue = {}
+local currentCategory = "General"
 
-local function unsupported(reason)
-	return {unsupported = reason}
+local function category(name)
+	currentCategory = name
 end
 
 local function waitFor(condition, timeout)
@@ -46,7 +47,7 @@ end
 
 local function register(suites)
 	return function(name, aliases, callback)
-		queue[#queue + 1] = { name = name, aliases = aliases or {}, callback = callback, suites = suites }
+		queue[#queue + 1] = { name = name, aliases = aliases or {}, callback = callback, suites = suites, category = currentCategory }
 	end
 end
 
@@ -176,67 +177,249 @@ local function showGui(summary)
 		return
 	end
 
-	pcall(function()
+	local initOk = pcall(function()
 		iris.Init()
 	end)
 
-	local filter = iris.State("all")
-	local size = iris.State(Vector2.new(640, 480))
+	if not initOk then
+		return
+	end
 
-	iris:Connect(function()
-		iris.Window({"Better UNC"}, { size = size })
-		iris.Text({
-			("UNC %d%% (%d/%d)  debUNC %d%% (%d/%d)  BetterUNC %d%% (%d/%d)"):format(
-				summary.unc.rate, summary.unc.scored, summary.unc.total,
-				summary.debunc.rate, summary.debunc.scored, summary.debunc.total,
-				summary.betterunc.rate, summary.betterunc.scored, summary.betterunc.total
-			),
-		})
+	local entries = summary.entries
 
-		iris.SameLine()
-		if iris.Button({"All"}).clicked() then
-			filter:set("all")
+	local categoryStats = {}
+	for _, entry in ipairs(entries) do
+		local name = entry.category or "General"
+		local bucket = categoryStats[name]
+		if not bucket then
+			bucket = { total = 0, passed = 0, failed = 0, skipped = 0, untested = 0 }
+			categoryStats[name] = bucket
 		end
-		if iris.Button({"Failing"}).clicked() then
-			filter:set("fail")
+		bucket.total += 1
+		local result = entry.result or "untested"
+		if result == "pass" then
+			bucket.passed += 1
+		elseif result == "fail" then
+			bucket.failed += 1
+		elseif result == "unsupported" then
+			bucket.skipped += 1
+		else
+			bucket.untested += 1
 		end
-		if iris.Button({"UNC"}).clicked() then
-			filter:set("unc")
-		end
-		if iris.Button({"debUNC"}).clicked() then
-			filter:set("debunc")
-		end
-		if iris.Button({"BetterUNC"}).clicked() then
-			filter:set("betterunc")
-		end
-		iris.End()
+	end
 
-		local icons = { pass = "✅", fail = "⛔", unsupported = "⏭️", untested = "⏺️" }
-		local shown = filter:get()
+	local categoryNames = {}
+	for name in pairs(categoryStats) do
+		categoryNames[#categoryNames + 1] = name
+	end
+	table.sort(categoryNames)
 
-		iris.Table({4, true})
+	local categoryOptions = {"All"}
+	for _, name in ipairs(categoryNames) do
+		categoryOptions[#categoryOptions + 1] = name
+	end
+
+	local function countSuite(suite)
+		local passed, failed, skipped, untested = 0, 0, 0, 0
+		for _, entry in ipairs(entries) do
+			if entry.suites[suite] then
+				local result = entry.result or "untested"
+				if result == "pass" then
+					passed += 1
+				elseif result == "fail" then
+					failed += 1
+				elseif result == "unsupported" then
+					skipped += 1
+				else
+					untested += 1
+				end
+			end
+		end
+		return passed, failed, skipped, untested
+	end
+
+	local suiteTabs = {
+		{ title = "UNC", key = "unc" },
+		{ title = "debUNC", key = "debunc" },
+		{ title = "BetterUNC", key = "betterunc" },
+	}
+
+	local icons = { pass = "✅", fail = "⛔", unsupported = "⏭️", untested = "⏺️" }
+	local colors = {
+		pass = Color3.fromRGB(106, 202, 123),
+		fail = Color3.fromRGB(235, 106, 106),
+		unsupported = Color3.fromRGB(225, 190, 92),
+		untested = Color3.fromRGB(148, 148, 148),
+	}
+	local suiteOptions = {"All", "UNC", "debUNC", "BetterUNC"}
+	local resultOptions = {"All", "Failing", "Passing", "Unsupported", "Untested"}
+
+	local tabIndex = iris.State(1)
+	local windowSize = iris.State(Vector2.new(920, 600))
+	local search = iris.State("")
+	local categoryFilter = iris.State("All")
+	local suiteFilter = iris.State("All")
+	local resultFilter = iris.State("All")
+	local uncProgress = iris.State(summary.unc.rate / 100)
+	local debProgress = iris.State(summary.debunc.rate / 100)
+	local betterProgress = iris.State(summary.betterunc.rate / 100)
+
+	local function shortMessage(entry)
+		local message = tostring(entry.message or ""):gsub("\n.*", "")
+		if #message > 150 then
+			message = message:sub(1, 147) .. "..."
+		end
+		return message
+	end
+
+	local function suiteTag(entry)
+		return (entry.suites.unc and "U" or "") .. (entry.suites.debunc and "D" or "") .. (entry.suites.betterunc and "B" or "")
+	end
+
+	local function matches(entry, query, categoryName, suiteName, resultName)
+		if categoryName ~= "All" and (entry.category or "General") ~= categoryName then
+			return false
+		end
+		if suiteName ~= "All" then
+			local key = suiteName == "UNC" and "unc" or suiteName == "debUNC" and "debunc" or "betterunc"
+			if not entry.suites[key] then
+				return false
+			end
+		end
+		local result = entry.result or "untested"
+		if resultName == "Failing" and result ~= "fail" then
+			return false
+		end
+		if resultName == "Passing" and result ~= "pass" then
+			return false
+		end
+		if resultName == "Unsupported" and result ~= "unsupported" then
+			return false
+		end
+		if resultName == "Untested" and result ~= "untested" then
+			return false
+		end
+		if query ~= "" and not entry.name:lower():find(query:lower(), 1, true) then
+			return false
+		end
+		return true
+	end
+
+	local function renderTable(id, headers, rows)
+		iris.PushId(id)
+		iris.Table({#headers, true})
 		iris.SetHeaderColumnIndex(1)
-		for _, header in ipairs({"Test", "Suite", "Result", "Message"}) do
+		for _, header in ipairs(headers) do
 			iris.Text({header})
 			iris.NextColumn()
 		end
-
-		for _, entry in ipairs(summary.entries) do
-			local result = entry.result or "untested"
-			local suites = (entry.suites.unc and "U" or "") .. (entry.suites.debunc and "D" or "") .. (entry.suites.betterunc and "B" or "")
-			local include = shown == "all" or (shown == "fail" and result == "fail") or entry.suites[shown] == true
-
-			if include then
-				iris.Text({entry.name})
-				iris.NextColumn()
-				iris.Text({"[" .. suites .. "]"})
-				iris.NextColumn()
-				iris.Text({icons[result]})
-				iris.NextColumn()
-				iris.Text({((entry.message or ""):gsub("\n.*", ""))})
+		for _, row in ipairs(rows) do
+			for _, cell in ipairs(row) do
+				local text, color
+				if type(cell) == "table" then
+					text, color = cell[1], cell[2]
+				else
+					text = cell
+				end
+				iris.Text({text, false, color})
 				iris.NextColumn()
 			end
 		end
+		iris.End()
+		iris.PopId()
+	end
+
+	local categoryRows = {}
+	for _, name in ipairs(categoryNames) do
+		local stats = categoryStats[name]
+		categoryRows[#categoryRows + 1] = {name, tostring(stats.total), tostring(stats.passed), tostring(stats.failed), tostring(stats.skipped), tostring(stats.untested)}
+	end
+
+	iris:Connect(function()
+		iris.Window({"Better UNC"}, { size = windowSize })
+
+		iris.SeparatorText({"Scores"})
+		iris.ProgressBar({"UNC", ("%d%%  (%d/%d)"):format(summary.unc.rate, summary.unc.scored, summary.unc.total)}, { progress = uncProgress })
+		iris.ProgressBar({"debUNC", ("%d%%  (%d/%d)"):format(summary.debunc.rate, summary.debunc.scored, summary.debunc.total)}, { progress = debProgress })
+		iris.ProgressBar({"BetterUNC", ("%d%%  (%d/%d)"):format(summary.betterunc.rate, summary.betterunc.scored, summary.betterunc.total)}, { progress = betterProgress })
+		iris.Text({("Passed %d   Failed %d   Unsupported %d   Untested %d   Missing aliases %d"):format(summary.passes, summary.fails, summary.skipped, summary.noTest, summary.missingAliases)})
+
+		iris.TabBar({}, { index = tabIndex })
+
+		iris.Tab({"Summary"})
+		if tabIndex:get() == 1 then
+			iris.SeparatorText({"Suites"})
+			for _, info in ipairs(suiteTabs) do
+				local passed, failed, skippedCount, untestedCount = countSuite(info.key)
+				local suite = summary[info.key]
+				iris.Text({("%s: %d%% (%d/%d)   passed %d   failed %d   unsupported %d   untested %d"):format(info.title, suite.rate, suite.scored, suite.total, passed, failed, skippedCount, untestedCount)})
+			end
+
+			iris.SeparatorText({"Categories"})
+			renderTable("summary", {"Category", "Tests", "Passed", "Failed", "Skipped", "Untested"}, categoryRows)
+		end
+		iris.End()
+
+		iris.Tab({"Tests"})
+		if tabIndex:get() == 2 then
+			iris.InputText({"Search", "Filter tests by name"}, { text = search })
+			iris.ComboArray({"Category"}, { index = categoryFilter }, categoryOptions)
+			iris.ComboArray({"Suite"}, { index = suiteFilter }, suiteOptions)
+			iris.ComboArray({"Result"}, { index = resultFilter }, resultOptions)
+
+			local query, categoryName, suiteName, resultName = search:get(), categoryFilter:get(), suiteFilter:get(), resultFilter:get()
+			local rows = {}
+			for _, entry in ipairs(entries) do
+				if matches(entry, query, categoryName, suiteName, resultName) then
+					local result = entry.result or "untested"
+					rows[#rows + 1] = {
+						entry.name,
+						entry.category or "General",
+						{"[" .. suiteTag(entry) .. "]"},
+						{icons[result], colors[result]},
+						shortMessage(entry),
+					}
+				end
+			end
+			iris.Text({("Showing %d of %d tests"):format(#rows, #entries)})
+			renderTable("tests", {"Test", "Category", "Suite", "Result", "Message"}, rows)
+		end
+		iris.End()
+
+		iris.Tab({"Failing"})
+		if tabIndex:get() == 3 then
+			local rows = {}
+			for _, entry in ipairs(entries) do
+				if (entry.result or "untested") == "fail" then
+					rows[#rows + 1] = {entry.name, entry.category or "General", shortMessage(entry)}
+				end
+			end
+			iris.Text({("Showing %d failing tests"):format(#rows)})
+			renderTable("failing", {"Test", "Category", "Message"}, rows)
+		end
+		iris.End()
+
+		for index, info in ipairs(suiteTabs) do
+			iris.Tab({info.title})
+			if tabIndex:get() == 3 + index then
+				local rows = {}
+				for _, entry in ipairs(entries) do
+					if entry.suites[info.key] then
+						local result = entry.result or "untested"
+						rows[#rows + 1] = {
+							entry.name,
+							entry.category or "General",
+							{icons[result], colors[result]},
+							shortMessage(entry),
+						}
+					end
+				end
+				iris.Text({("%s: %d tests"):format(info.title, #rows)})
+				renderTable("suite:" .. info.key, {"Test", "Category", "Result", "Message"}, rows)
+			end
+			iris.End()
+		end
+
 		iris.End()
 		iris.End()
 	end)
@@ -253,6 +436,8 @@ print("[U] - UNC, [D] - debUNC, [B] - betterUNC. [U/D/B] - tests that UNC/debUNC
 ]]
 
 -- Cache
+category("Cache")
+
 test("cache.invalidate", {}, function()
 	local container = Instance.new("Folder")
 	local part = Instance.new("Part", container)
@@ -285,6 +470,8 @@ test("cache.replace", {}, function()
 	assert(#folder:GetChildren() == 1, "The folder does not have exactly one child")
 	folder:Destroy()
 end, true)
+
+category("Instances")
 
 test("cloneref", {"clonereference"}, function()
 	local part = Instance.new("Part")
@@ -343,6 +530,8 @@ local function shallowEqual(t1, t2)
 
 	return true
 end
+
+category("Closures")
 
 test("checkcaller", {}, function()
 	assert(checkcaller() == true, "Main scope should return true")
@@ -441,6 +630,8 @@ end, true)
 
 -- Console
 
+category("Console")
+
 test("rconsoleclear", {"consoleclear"})
 
 test("rconsolecreate", {"consolecreate"}, nil, true)
@@ -454,6 +645,8 @@ test("rconsoleprint", {"consoleprint"})
 test("rconsolesettitle", {"rconsolename", "consolesettitle"})
 
 -- Crypt
+
+category("Crypt")
 
 test("crypt.base64encode", {"crypt.base64.encode", "crypt.base64_encode", "base64.encode", "base64_encode"}, function()
 	assert(crypt.base64encode("test") == "dGVzdA==", "Base64 encoding failed")
@@ -498,6 +691,8 @@ test("crypt.hash", {}, function()
 end)
 
 --- Debug
+
+category("Debug")
 
 test("debug.getconstant", {}, function()
 	local function test()
@@ -640,6 +835,8 @@ if isfolder and makefolder and delfolder then
 	makefolder(".betterunc")
 end
 
+category("Filesystem")
+
 test("readfile", {}, function()
 	writefile(".betterunc/readfile.txt", "success")
 	assert(readfile(".betterunc/readfile.txt") == "success", "Did not return the contents of the file")
@@ -724,6 +921,8 @@ test("dofile", {})
 
 -- Input
 
+category("Input")
+
 test("isrbxactive", {"isgameactive"}, function()
 	assert(type(isrbxactive()) == "boolean", "Did not return a boolean value")
 end)
@@ -747,6 +946,8 @@ test("mousemoverel", {})
 test("mousescroll", {})
 
 -- Instances
+
+category("Instances")
 
 test("fireclickdetector", {}, function()
 	local detector = Instance.new("ClickDetector")
@@ -837,6 +1038,8 @@ test("setrbxclipboard", {"set_rbx_clipboard"})
 
 -- Metatable
 
+category("Metatable")
+
 test("getrawmetatable", {}, function()
 	local metatable = { __metatable = "Locked!" }
 	local object = setmetatable({}, metatable)
@@ -890,6 +1093,8 @@ test("setreadonly", {}, function()
 end)
 
 -- Miscellaneous
+
+category("Miscellaneous")
 
 test("identifyexecutor", {"getexecutorname"}, function()
 	local name, version = identifyexecutor()
@@ -947,6 +1152,8 @@ test("setfpscap", {"set_fps_cap"}, function()
 end, true)
 
 -- Scripts
+
+category("Scripts")
 
 test("getgc", {}, function()
 	local gc = getgc()
@@ -1077,6 +1284,8 @@ end, true)
 
 -- Drawing
 
+category("Drawing")
+
 test("Drawing", {})
 
 test("Drawing.new", {}, function()
@@ -1127,6 +1336,8 @@ end)
 
 -- WebSocket
 
+category("WebSocket")
+
 test("WebSocket", {})
 
 test("WebSocket.connect", {}, function()
@@ -1150,6 +1361,8 @@ end)
 
 -- Environment / GC
 
+category("Environment")
+
 btest("getallthreads", {}, function()
 	local threads = getallthreads()
 	assert(type(threads) == "table", "Did not return a table")
@@ -1171,9 +1384,13 @@ end)
 
 -- Actors / Lua states
 
+category("Actors")
+
 btest("getactors", {"getallactors", "get_actors"})
 
 debtest("run_on_actor", {"runonactor"})
+
+category("Signals")
 
 btest("firesignal", {}, function()
 	local bindable = Instance.new("BindableEvent")
@@ -1215,6 +1432,8 @@ local function testConnection()
 	return bindable, getconnections(bindable.Event)[1]
 end
 
+category("Instances")
+
 btest("getproperties", {"get_properties", "getprops"}, function()
 	local part = Instance.new("Part")
 	local properties = getproperties(part)
@@ -1247,6 +1466,8 @@ end)
 
 btest("fireproximityprompt", {})
 
+category("Metatable")
+
 btest("makereadonly", {"make_readonly"}, function()
 	local object = {}
 	makereadonly(object)
@@ -1263,6 +1484,8 @@ end)
 btest("iswritable", {}, function()
 	assert(iswritable({}) == true, "Did not return true for a writable table")
 end)
+
+category("Closures")
 
 btest("isnewcclosure", {}, function()
 	assert(isnewcclosure(newcclosure(function() end)) == true, "Did not return true for a newcclosure")
@@ -1292,6 +1515,8 @@ debtest("restorefunction", {"restorefunc", "restoreclosure"}, function()
 	assert(original() == 1, "Did not restore the original function")
 end)
 
+category("Metatable")
+
 debtest("hookproto", {})
 
 debtest("isprotohooked", {})
@@ -1303,6 +1528,8 @@ debtest("setstackhidden", {})
 btest("setnamecallmethod", {})
 
 -- Scripts
+
+category("Scripts")
 
 btest("decompile", {}, function()
 	local scripts = getscripts()
@@ -1360,6 +1587,8 @@ end)
 
 -- Network
 
+category("Network")
+
 btest("httpget", {}, function()
 	local response = httpget("https://httpbin.org/user-agent")
 	assert(type(response) == "string" or type(response) == "table", "Did not return a response")
@@ -1372,6 +1601,8 @@ end)
 
 -- Console
 
+category("Console")
+
 btest("rconsoleinfo", {})
 
 btest("rconsolewarn", {})
@@ -1383,6 +1614,8 @@ btest("rconsolehide", {})
 btest("rconsoleshow", {})
 
 -- Encoding / compression
+
+category("Encoding")
 
 btest("base64encode", {"base64_encode"}, function()
 	assert(base64encode("test") == "dGVzdA==", "Base64 encoding failed")
@@ -1404,6 +1637,8 @@ btest("zstddecompress", {"zstd_decompress"}, function()
 end)
 
 -- Miscellaneous
+
+category("Miscellaneous")
 
 debtest("getfflag", {}, function()
 	local value = getfflag("DFIntTaskSchedulerTargetFps")
@@ -1439,16 +1674,6 @@ btest("keyclick", {"keytap"})
 
 -- debUNC exclusive
 
-local function waitFor(check, timeout)
-	local start = os.clock()
-
-	repeat
-		task.wait()
-	until check() or os.clock() - start >= timeout
-
-	return check()
-end
-
 local function callAsync(fn, ...)
 	local results
 	local thread = task.spawn(function(...)
@@ -1461,6 +1686,8 @@ local function callAsync(fn, ...)
 	assert(results[1], results[2])
 	return table.unpack(results, 2, results.n)
 end
+
+category("Crypt")
 
 debtest("crypt.random", {}, function()
 	local length = math.random(8, 64)
@@ -1486,6 +1713,8 @@ debtest("crypt.hmac", {}, function()
 	assert(crypt.hmac("key", data, "sha256") ~= crypt.hmac("other key", data, "sha256"), "Two different keys gave the same result")
 end)
 
+category("Debug")
+
 debtest("debug.isvalidlevel", {}, function()
 	assert(debug.isvalidlevel(1) == true, "Level 1 should be valid")
 	assert(debug.isvalidlevel(500) == false, "Level 500 should not be valid")
@@ -1497,6 +1726,8 @@ debtest("debug.isvalidlevel", {}, function()
 	assert(debug.isvalidlevel(depth) == false, "A level past the stack should not be valid")
 end)
 
+category("Filesystem")
+
 debtest("getfilesize", {}, function()
 	local text = string.rep("debUNC", math.random(1, 100))
 	writefile(".betterunc/getfilesize.txt", text)
@@ -1504,10 +1735,14 @@ debtest("getfilesize", {}, function()
 	pcall(delfile, ".betterunc/getfilesize.txt")
 end)
 
+category("Miscellaneous")
+
 debtest("getfflagtype", {}, function()
 	assert(getfflagtype("DebugGraphicsPreferVulkan") == "bool", "Did not return bool for a boolean flag")
 	assert(getfflagtype("TaskSchedulerTargetFps") == "int", "Did not return int for a number flag")
 end)
+
+category("Metatable")
 
 debtest("makewriteable", {}, function()
 	local object = {}
@@ -1515,6 +1750,8 @@ debtest("makewriteable", {}, function()
 	makewriteable(object)
 	assert(iswritable(object), "Did not make the table writable")
 end)
+
+category("Filesystem")
 
 debtest("appendfileasync", {}, function()
 	writefile(".betterunc/appendfileasync.txt", "debUNC")
@@ -1549,6 +1786,8 @@ debtest("loadfileasync", {}, function()
 	assert(loaded() == value, "The loaded file did not return the written value")
 	pcall(delfile, ".betterunc/loadfileasync.txt")
 end)
+
+category("Debug")
 
 debtest("debug.getregistry", {}, function()
 	local registry = debug.getregistry()
@@ -1616,6 +1855,8 @@ debtest("debug.getcallstack", {}, function()
 	assert(typeof(stack[1].currentline) == "number", "The stack entry for the calling function doesn't have a currentline number")
 end)
 
+category("Filesystem")
+
 debtest("movefile", {}, function()
 	local text = tostring(math.random())
 	makefolder(".betterunc/movefile")
@@ -1629,52 +1870,15 @@ end)
 
 -- Debug and environment
 
+category("Closures")
+
 debtest("comparefunctions", {}, function()
 	local function sample() end
 	assert(comparefunctions(sample, sample) == true, "A function should be equal to itself")
 	assert(comparefunctions(sample, print) == false, "Two different functions should not be equal")
 end)
 
-debtest("debug.getcallstack", {}, function()
-	local function inner()
-		return debug.getcallstack()
-	end
-	local function outer()
-		return inner()
-	end
-	local stack = outer()
-	assert(type(stack) == "table", "Did not return a table")
-	assert(stack[1].func == inner and stack[2].func == outer, "The running functions are not in order")
-	assert(typeof(stack[1].currentline) == "number", "The stack entry has no currentline number")
-end)
-
-debtest("debug.getregistry", {}, function()
-	local values = debug.getregistry()
-	assert(type(values) == "table", "Did not return a table")
-	local hasThread = false
-	for _, value in pairs(values) do
-		if typeof(value) == "thread" then
-			hasThread = true
-			break
-		end
-	end
-	assert(hasThread, "The registry should hold at least one thread")
-end)
-
-debtest("debug.info", {}, function()
-	assert(typeof(debug.info) == "function", "The debug library has no info")
-	assert(debug.info(print, "s") == "[C]", "The source of print is not [C]")
-	local function getCaller()
-		return debug.info(2, "f")
-	end
-	local function namedFunction()
-		return {debug.info(1, "f"), getCaller(), debug.info(1, "l"), select("#", debug.info(1000, "f"))}
-	end
-	local results = namedFunction()
-	assert(results[1] == namedFunction, "Level 1 with 'f' did not give the running function")
-	assert(results[2] == namedFunction, "Level 2 with 'f' did not give the calling function")
-	assert(type(results[3]) == "number", "Level 1 with 'l' did not give a line number")
-end)
+category("Environment")
 
 debtest("gettenv", {}, function()
 	local currentEnvironment = getfenv(0)
@@ -1689,6 +1893,8 @@ debtest("gettenv", {}, function()
 end)
 
 -- Files, clipboard and references
+
+category("Filesystem")
 
 debtest("getclipboard", {}, function()
 	local previous = getclipboard()
@@ -1707,6 +1913,8 @@ debtest("renamefile", {}, function()
 	delfile(newName)
 end)
 
+category("Scripts")
+
 debtest("getmodules", {}, function()
 	local modules = getmodules()
 	assert(type(modules) == "table", "Did not return a table")
@@ -1720,6 +1928,8 @@ debtest("getmodules", {}, function()
 	assert(found, "Did not find a new ModuleScript")
 end)
 
+category("Environment")
+
 debtest("getoriginalenv", {}, function()
 	local environment = getoriginalenv()
 	assert(type(environment) == "table", "Did not return a table")
@@ -1730,6 +1940,8 @@ debtest("getoriginalenv", {}, function()
 		environment.identifyexecutor = function() end
 	end), "The returned environment allows values to be changed")
 end)
+
+category("Environment")
 
 debtest("getfunctionreferences", {}, function()
 	local box = {holder = {function() end}}
@@ -1750,6 +1962,8 @@ debtest("getobjectreferences", {}, function()
 end)
 
 -- Signals
+
+category("Signals")
 
 debtest("hooksignal", {}, function()
 	local numberValue = Instance.new("NumberValue")
@@ -1774,6 +1988,8 @@ debtest("hooksignal", {}, function()
 end)
 
 -- Libraries and executors extras (from the debUNC reference)
+
+category("Libraries")
 
 debtest("DirectoryWatcher.new", {}, function()
 	local folderName = "Folder_" .. math.random(1, 1e9)
@@ -1837,6 +2053,8 @@ debtest("Regex.Escape", {}, function()
 	assert(Regex.new(pattern):Match("axb*c") == nil, "The escaped pattern still treats '.' as any character")
 end)
 
+category("Signals")
+
 debtest("Signal.new", {}, function()
 	local signal = Signal.new()
 	local received
@@ -1857,6 +2075,8 @@ debtest("Signal.new", {}, function()
 	signal:DisconnectAll()
 end)
 
+category("Libraries")
+
 debtest("createcommchannel", {}, function()
 	local channel = createcommchannel()
 	assert(typeof(channel) == "table", "Did not return a table")
@@ -1870,6 +2090,8 @@ debtest("getcommchannel", {}, function()
 	local id = channel.Id or channel.id
 	assert(getcommchannel(id) == channel, "getcommchannel did not return the channel it was given the id of")
 end)
+
+category("Network")
 
 debtest("game.HttpGet", {}, function()
 	local marker = tostring(math.random(1, 1e9))
@@ -1902,6 +2124,8 @@ debtest("game.HttpPost", {}, function()
 	assert(tostring(decoded.headers["Content-Type"]):find("text/plain", 1, true), "The content type was not sent")
 end)
 
+category("Actors")
+
 debtest("getactorfromthread", {}, function()
 	assert(getactorfromthread(coroutine.running()) == nil, "Should return nil for a thread that is not running on an actor")
 	local actor = Instance.new("Actor")
@@ -1918,6 +2142,8 @@ debtest("getactorthreads", {}, function()
 	actor:Destroy()
 	assert(type(threads) == "table", "Did not return a table")
 end)
+
+category("Miscellaneous")
 
 debtest("getrendersteppedlist", {}, function()
 	local runService = game:GetService("RunService")
@@ -1936,6 +2162,8 @@ debtest("getrendersteppedlist", {}, function()
 	error("Did not find a newly bound RenderStep function")
 end)
 
+category("Scripts")
+
 debtest("iscorescript", {}, function()
 	local coreGui = game:GetService("CoreGui")
 	local placed = Instance.new("ModuleScript")
@@ -1950,6 +2178,8 @@ debtest("iscorescript", {}, function()
 	assert(iscorescript(coreScript) == true, "Should return true for a Roblox core script")
 end)
 
+category("Signals")
+
 debtest("issignalhooked", {}, function()
 	local numberValue = Instance.new("NumberValue")
 	numberValue.Changed:Connect(function() end)
@@ -1960,6 +2190,8 @@ debtest("issignalhooked", {}, function()
 	assert(issignalhooked(numberValue.Changed) == false, "Should return false after the signal is restored")
 	numberValue:Destroy()
 end)
+
+category("Debug")
 
 debtest("isstackhidden", {}, function()
 	if typeof(setstackhidden) ~= "function" then
@@ -1975,12 +2207,16 @@ debtest("isstackhidden", {}, function()
 	assert(isstackhidden(target) == false, "Should return false after showing the function again")
 end)
 
+category("Closures")
+
 debtest("newlclosure", {}, function()
 	local wrapped = newlclosure(math.abs)
 	assert(wrapped ~= math.abs, "The returned function is the same as the function given")
 	assert(typeof(islclosure) ~= "function" or islclosure(wrapped), "The returned function is not a Lua closure")
 	assert(wrapped(-5) == 5, "The wrapped math.abs(-5) is wrong")
 end)
+
+category("Libraries")
 
 debtest("oth.hook", {}, function()
 	assert(typeof(oth) == "table", "oth is not a table")
@@ -2003,6 +2239,8 @@ end)
 debtest("oth.get_original_thread", {}, function()
 	assert(typeof(oth.get_original_thread) == "function", "oth.get_original_thread is not a function")
 end)
+
+category("Libraries")
 
 debtest("raknet.receive", {}, function()
 	assert(typeof(raknet) == "table", "raknet is not a table")
@@ -2074,6 +2312,8 @@ debtest("raknet.removesendhook", {}, function()
 	raknet.removesendhook(hook)
 end)
 
+category("Scripts")
+
 debtest("require", {}, function()
 	assert(not pcall(require, Instance.new("Folder")), "require did not error for a Folder")
 	local playerModule = game:GetService("Players").LocalPlayer.PlayerScripts:FindFirstChild("PlayerModule")
@@ -2085,6 +2325,8 @@ debtest("require", {}, function()
 	assert(typeof(result) == "table", "Requiring PlayerModule did not return a table")
 	assert(require(playerModule) == result, "Requiring the same module twice gave different results")
 end)
+
+category("Signals")
 
 debtest("restoresignal", {}, function()
 	local numberValue = Instance.new("NumberValue")
@@ -2110,6 +2352,8 @@ debtest("restoresignal", {}, function()
 	assert(issignalhooked(numberValue.Changed) == false, "issignalhooked still returned true after restoresignal")
 	numberValue:Destroy()
 end)
+
+category("Actors")
 
 debtest("runonactor", {}, function()
 	local actor = Instance.new("Actor")
@@ -2139,6 +2383,8 @@ debtest("runonthread", {}, function()
 		return unsupported("The thread was not resumed by runonthread with the arguments this test knows about")
 	end
 end)
+
+category("Miscellaneous")
 
 debtest("saveinstance", {}, function()
 	assert(typeof(saveinstance) == "function", "saveinstance is not a function")
