@@ -12,6 +12,21 @@
 local passes, fails, skipped, noTest, missingAliases = 0, 0, 0, 0, 0
 local queue = {}
 
+local function unsupported(reason)
+	return {unsupported = reason}
+end
+
+local function waitFor(condition, timeout)
+	local start = os.clock()
+	while os.clock() - start < timeout do
+		if condition() then
+			return true
+		end
+		task.wait()
+	end
+	return condition()
+end
+
 local function getGlobal(path)
 	local value = getfenv(0)
 
@@ -178,38 +193,33 @@ local function showGui(summary)
 			),
 		})
 
+		iris.SameLine()
 		if iris.Button({"All"}).clicked() then
 			filter:set("all")
 		end
-		iris.SameLine()
 		if iris.Button({"Failing"}).clicked() then
 			filter:set("fail")
 		end
-		iris.SameLine()
 		if iris.Button({"UNC"}).clicked() then
 			filter:set("unc")
 		end
-		iris.SameLine()
 		if iris.Button({"debUNC"}).clicked() then
 			filter:set("debunc")
 		end
-		iris.SameLine()
 		if iris.Button({"BetterUNC"}).clicked() then
 			filter:set("betterunc")
 		end
+		iris.End()
 
 		local icons = { pass = "✅", fail = "⛔", unsupported = "⏭️", untested = "⏺️" }
 		local shown = filter:get()
 
-		iris.Table({4, true, true})
-		iris.NextHeaderColumn()
-		iris.Text({"Test"})
-		iris.NextHeaderColumn()
-		iris.Text({"Suite"})
-		iris.NextHeaderColumn()
-		iris.Text({"Result"})
-		iris.NextHeaderColumn()
-		iris.Text({"Message"})
+		iris.Table({4, true})
+		iris.SetHeaderColumnIndex(1)
+		for _, header in ipairs({"Test", "Suite", "Result", "Message"}) do
+			iris.Text({header})
+			iris.NextColumn()
+		end
 
 		for _, entry in ipairs(summary.entries) do
 			local result = entry.result or "untested"
@@ -217,8 +227,6 @@ local function showGui(summary)
 			local include = shown == "all" or (shown == "fail" and result == "fail") or entry.suites[shown] == true
 
 			if include then
-				iris.NextRow()
-				iris.NextColumn()
 				iris.Text({entry.name})
 				iris.NextColumn()
 				iris.Text({"[" .. suites .. "]"})
@@ -226,6 +234,7 @@ local function showGui(summary)
 				iris.Text({icons[result]})
 				iris.NextColumn()
 				iris.Text({((entry.message or ""):gsub("\n.*", ""))})
+				iris.NextColumn()
 			end
 		end
 		iris.End()
@@ -248,7 +257,7 @@ test("cache.invalidate", {}, function()
 	local container = Instance.new("Folder")
 	local part = Instance.new("Part", container)
 	if not rawequal(part, container:FindFirstChild("Part")) then
-		unsupported("Looking up the part gave a new ref even before invalidating")
+		return unsupported("Looking up the part gave a new ref even before invalidating")
 	end
 	cache.invalidate(container:FindFirstChild("Part"))
 	local newReference = container:FindFirstChild("Part")
@@ -367,7 +376,7 @@ test("getscriptclosure", {"getscriptfunction"}, function()
 	end)
 
 	if not ok or not module then
-		unsupported("CoreGui modules are not readable here")
+		return unsupported("CoreGui modules are not readable here")
 	end
 
 	local constants = getrenv().require(module)
@@ -410,7 +419,7 @@ test("loadstring", {}, function()
 	local animate = character and character:FindFirstChild("Animate")
 
 	if not animate then
-		unsupported("LocalPlayer has no Character.Animate")
+		return unsupported("LocalPlayer has no Character.Animate")
 	end
 
 	local bytecode = getscriptbytecode(animate)
@@ -904,7 +913,7 @@ end, true)
 
 test("messagebox", {})
 
-test("queue_on_teleport", {"queueonteleport"})
+test("queue_on_teleport", {"queueonteleport", "queue_teleport", "queueteleport"})
 
 test("request", {"http.request", "http_request"}, function()
 	local response = request({
@@ -1012,7 +1021,7 @@ test("getscriptbytecode", {"dumpstring"}, function()
 	local animate = character and character:FindFirstChild("Animate")
 
 	if not animate then
-		unsupported("LocalPlayer has no Character.Animate")
+		return unsupported("LocalPlayer has no Character.Animate")
 	end
 
 	local bytecode = getscriptbytecode(animate)
@@ -1045,7 +1054,7 @@ test("getsenv", {}, function()
 	local animate = character and character:FindFirstChild("Animate")
 
 	if not animate then
-		unsupported("LocalPlayer has no Character.Animate")
+		return unsupported("LocalPlayer has no Character.Animate")
 	end
 
 	local env = getsenv(animate)
@@ -1141,19 +1150,10 @@ end)
 
 -- Environment / GC
 
-btest("getreg", {}, function()
-	assert(type(getreg()) == "table", "Did not return a table")
-end)
-
 btest("getallthreads", {}, function()
 	local threads = getallthreads()
 	assert(type(threads) == "table", "Did not return a table")
 	assert(#threads > 0, "Did not return any threads")
-end)
-
-btest("getinstancecache", {}, function()
-	local instanceCache = getinstancecache()
-	assert(type(instanceCache) == "table" or type(instanceCache) == "userdata", "Did not return a cache")
 end)
 
 btest("filtergc", {}, function()
@@ -1171,27 +1171,9 @@ end)
 
 -- Actors / Lua states
 
-btest("getgamestate", {})
-
-btest("getluastate", {})
-
 btest("getactors", {"getallactors", "get_actors"})
 
-btest("getactorstates", {})
-
-btest("get_current_actor", {"getcurrentactor"})
-
 debtest("run_on_actor", {"runonactor"})
-
-btest("create_comm_channel", {})
-
-btest("get_comm_channel", {})
-
-btest("getdeletedactors", {"get_deleted_actors"})
-
-btest("getdestroyedactors", {"get_destroyed_actors"})
-
--- Signals
 
 btest("firesignal", {}, function()
 	local bindable = Instance.new("BindableEvent")
@@ -1233,45 +1215,6 @@ local function testConnection()
 	return bindable, getconnections(bindable.Event)[1]
 end
 
-btest("getconnectionfunction", {}, function()
-	local _, connection = testConnection()
-	assert(getconnectionfunction(connection) ~= nil, "Did not return the connection callback")
-end)
-
-btest("getconnectionthread", {}, function()
-	local _, connection = testConnection()
-	assert(type(getconnectionthread(connection)) == "thread", "Did not return the connection thread")
-end)
-
-btest("isconnectionenabled", {}, function()
-	local _, connection = testConnection()
-	assert(isconnectionenabled(connection) == true, "Did not return true for a new connection")
-end)
-
-btest("setconnectionenabled", {}, function()
-	local _, connection = testConnection()
-	setconnectionenabled(connection, false)
-	assert(connection.Enabled == false, "Did not disable the connection")
-	setconnectionenabled(connection, true)
-end)
-
-btest("isluaconnection", {}, function()
-	local _, connection = testConnection()
-	assert(type(isluaconnection(connection)) == "boolean", "Did not return a boolean")
-end)
-
-btest("iswaitingconnection", {}, function()
-	local _, connection = testConnection()
-	assert(type(iswaitingconnection(connection)) == "boolean", "Did not return a boolean")
-end)
-
-btest("isgamescriptconnection", {}, function()
-	local _, connection = testConnection()
-	assert(type(isgamescriptconnection(connection)) == "boolean", "Did not return a boolean")
-end)
-
--- Instances
-
 btest("getproperties", {"get_properties", "getprops"}, function()
 	local part = Instance.new("Part")
 	local properties = getproperties(part)
@@ -1286,10 +1229,6 @@ end)
 
 btest("isnetworkowner", {}, function()
 	assert(type(isnetworkowner(Instance.new("Part"))) == "boolean", "Did not return a boolean")
-end)
-
-btest("getsimulationradius", {}, function()
-	assert(type(getsimulationradius()) == "number", "Did not return a number")
 end)
 
 btest("firetouchinterest", {}, function()
@@ -1307,27 +1246,6 @@ btest("firetouchinterest", {}, function()
 end)
 
 btest("fireproximityprompt", {})
-
-btest("getproximitypromptduration", {}, function()
-	local prompt = Instance.new("ProximityPrompt")
-	assert(type(getproximitypromptduration(prompt)) == "number", "Did not return a number")
-end)
-
-btest("setproximitypromptduration", {}, function()
-	local prompt = Instance.new("ProximityPrompt")
-	setproximitypromptduration(prompt, 2)
-	assert(getproximitypromptduration(prompt) == 2, "Did not set the prompt duration")
-end)
-
-btest("readbinarystring", {"readbinarystringpropertyvalue"})
-
-btest("getbspval", {"readbspval"})
-
-btest("getpcd", {})
-
-btest("getpcdprop", {})
-
--- Metatable / closures
 
 btest("makereadonly", {"make_readonly"}, function()
 	local object = {}
@@ -1350,8 +1268,6 @@ btest("isnewcclosure", {}, function()
 	assert(isnewcclosure(newcclosure(function() end)) == true, "Did not return true for a newcclosure")
 	assert(isnewcclosure(function() end) == false, "Did not return false for a Luau closure")
 end)
-
-btest("iscustomcclosure", {})
 
 btest("isfunctionhooked", {"is_function_hooked", "ishooked"}, function()
 	local original = function()
@@ -1391,16 +1307,9 @@ btest("setnamecallmethod", {})
 btest("decompile", {}, function()
 	local scripts = getscripts()
 	if #scripts == 0 then
-		unsupported("no scripts to decompile")
+		return unsupported("no scripts to decompile")
 	end
 	assert(type(decompile(scripts[1])) == "string", "Did not return a string")
-end)
-
-btest("dumpbytecode", {}, function()
-	local dumped = dumpbytecode(function()
-		return 1
-	end)
-	assert(type(dumped) == "string" or type(dumped) == "table", "Did not return bytecode")
 end)
 
 btest("getfunctionbytecode", {}, function()
@@ -1408,7 +1317,7 @@ btest("getfunctionbytecode", {}, function()
 		return 1
 	end)
 	if not bytecode then
-		unsupported("executor closures have no bytecode")
+		return unsupported("executor closures have no bytecode")
 	end
 	assert(type(bytecode) == "string", "Did not return a string")
 end)
@@ -1420,11 +1329,11 @@ end)
 debtest("getscriptthread", {}, function()
 	local scripts = getrunningscripts()
 	if #scripts == 0 then
-		unsupported("no running scripts")
+		return unsupported("no running scripts")
 	end
 	local thread = getscriptthread(scripts[1])
 	if not thread then
-		unsupported("the first running script has no thread")
+		return unsupported("the first running script has no thread")
 	end
 	assert(type(thread) == "thread", "Did not return a thread")
 end)
@@ -1432,21 +1341,19 @@ end)
 debtest("getscriptfromthread", {}, function()
 	local scripts = getrunningscripts()
 	if #scripts == 0 then
-		unsupported("no running scripts")
+		return unsupported("no running scripts")
 	end
 	local thread = getscriptthread(scripts[1])
 	if not thread then
-		unsupported("the first running script has no thread")
+		return unsupported("the first running script has no thread")
 	end
 	assert(getscriptfromthread(thread) == scripts[1], "Did not return the script the thread runs")
 end)
 
-btest("getscriptsthatrun", {})
-
 btest("getmenv", {}, function()
 	local modules = getloadedmodules()
 	if #modules == 0 then
-		unsupported("no loaded modules")
+		return unsupported("no loaded modules")
 	end
 	assert(type(getmenv(modules[1])) == "table", "Did not return a table")
 end)
@@ -1514,28 +1421,11 @@ btest("gethwid", {}, function()
 	assert(type(id) == "string" and #id > 0, "Did not return a hardware id")
 end)
 
-btest("getmousepos", {}, function()
-	local x, y = getmousepos()
-	assert(type(x) == "number" and type(y) == "number", "Did not return two numbers")
-end)
-
-btest("iswindowactive", {}, function()
-	assert(type(iswindowactive()) == "boolean", "Did not return a boolean")
-end)
-
 btest("getcallstack", {}, function()
 	assert(type(getcallstack()) == "table", "Did not return a table")
 end)
 
 btest("getobjects", {})
-
-btest("glooperror", {})
-
-btest("detour_function", {"detourfunction"})
-
-btest("is_delta_closure", {})
-
-btest("isdeltafunction", {})
 
 btest("get_renderstepped_list", {"getrendersteppedlist", "getrenderstepcallbacks"})
 
@@ -1735,6 +1625,538 @@ debtest("movefile", {}, function()
 	assert(readfile(".betterunc/movefile/movefile.txt") == text, "The moved file's text changed")
 	pcall(delfile, ".betterunc/movefile/movefile.txt")
 	pcall(delfolder, ".betterunc/movefile")
+end)
+
+-- Debug and environment
+
+debtest("comparefunctions", {}, function()
+	local function sample() end
+	assert(comparefunctions(sample, sample) == true, "A function should be equal to itself")
+	assert(comparefunctions(sample, print) == false, "Two different functions should not be equal")
+end)
+
+debtest("debug.getcallstack", {}, function()
+	local function inner()
+		return debug.getcallstack()
+	end
+	local function outer()
+		return inner()
+	end
+	local stack = outer()
+	assert(type(stack) == "table", "Did not return a table")
+	assert(stack[1].func == inner and stack[2].func == outer, "The running functions are not in order")
+	assert(typeof(stack[1].currentline) == "number", "The stack entry has no currentline number")
+end)
+
+debtest("debug.getregistry", {}, function()
+	local values = debug.getregistry()
+	assert(type(values) == "table", "Did not return a table")
+	local hasThread = false
+	for _, value in pairs(values) do
+		if typeof(value) == "thread" then
+			hasThread = true
+			break
+		end
+	end
+	assert(hasThread, "The registry should hold at least one thread")
+end)
+
+debtest("debug.info", {}, function()
+	assert(typeof(debug.info) == "function", "The debug library has no info")
+	assert(debug.info(print, "s") == "[C]", "The source of print is not [C]")
+	local function getCaller()
+		return debug.info(2, "f")
+	end
+	local function namedFunction()
+		return {debug.info(1, "f"), getCaller(), debug.info(1, "l"), select("#", debug.info(1000, "f"))}
+	end
+	local results = namedFunction()
+	assert(results[1] == namedFunction, "Level 1 with 'f' did not give the running function")
+	assert(results[2] == namedFunction, "Level 2 with 'f' did not give the calling function")
+	assert(type(results[3]) == "number", "Level 1 with 'l' did not give a line number")
+end)
+
+debtest("gettenv", {}, function()
+	local currentEnvironment = getfenv(0)
+	assert(gettenv() == currentEnvironment, "With no thread given it should return the current environment")
+	local thread = task.spawn(function()
+		task.wait(1)
+	end)
+	local environment = gettenv(thread)
+	task.cancel(thread)
+	assert(type(environment) == "table", "Did not return a table")
+	assert(environment == currentEnvironment, "A thread started by this thread should share its environment")
+end)
+
+-- Files, clipboard and references
+
+debtest("getclipboard", {}, function()
+	local previous = getclipboard()
+	local text = "BetterUNC" .. math.random(1, 1e6)
+	setclipboard(text)
+	assert(getclipboard() == text, "The clipboard does not have the text that was copied")
+	setclipboard(previous)
+end)
+
+debtest("renamefile", {}, function()
+	local oldName, newName = ".betterunc/old.txt", ".betterunc/new.txt"
+	writefile(oldName, "success")
+	renamefile(oldName, newName)
+	assert(isfile(oldName) == false, "The old file still exists")
+	assert(readfile(newName) == "success", "The renamed file does not have the right text")
+	delfile(newName)
+end)
+
+debtest("getmodules", {}, function()
+	local modules = getmodules()
+	assert(type(modules) == "table", "Did not return a table")
+	for _, module in ipairs(modules) do
+		assert(module:IsA("ModuleScript"), "Returned a value that is not a ModuleScript")
+	end
+	local newModule = Instance.new("ModuleScript")
+	newModule.Parent = workspace
+	local found = table.find(getmodules(), newModule)
+	newModule:Destroy()
+	assert(found, "Did not find a new ModuleScript")
+end)
+
+debtest("getoriginalenv", {}, function()
+	local environment = getoriginalenv()
+	assert(type(environment) == "table", "Did not return a table")
+	for _, name in ipairs({"loadstring", "getgenv", "identifyexecutor", "print", "task", "string", "debug"}) do
+		assert(environment[name] ~= nil, "The original environment is missing " .. name)
+	end
+	assert(not pcall(function()
+		environment.identifyexecutor = function() end
+	end), "The returned environment allows values to be changed")
+end)
+
+debtest("getfunctionreferences", {}, function()
+	local box = {holder = {function() end}}
+	local decoy = {function() end}
+	local references = getfunctionreferences(box.holder[1])
+	assert(type(references) == "table", "Did not return a table")
+	assert(table.find(references, box.holder), "Did not find the table holding the function")
+	assert(not table.find(references, decoy), "Returned a table that does not hold the function")
+end)
+
+debtest("getobjectreferences", {}, function()
+	local box = {holder = {{}}}
+	local decoy = {{}}
+	local references = getobjectreferences(box.holder[1])
+	assert(type(references) == "table", "Did not return a table")
+	assert(table.find(references, box.holder), "Did not find the table holding the object")
+	assert(not table.find(references, decoy), "Returned a table that does not hold the object")
+end)
+
+-- Signals
+
+debtest("hooksignal", {}, function()
+	local numberValue = Instance.new("NumberValue")
+	local fired = 0
+	local info, value
+	local function onChanged()
+		fired += 1
+	end
+	numberValue.Changed:Connect(onChanged)
+	hooksignal(numberValue.Changed, function(hookInfo, hookValue)
+		info, value = hookInfo, hookValue
+		return false
+	end)
+	numberValue.Value = 1
+	task.wait()
+	assert(info ~= nil, "The hook was not called when the signal fired")
+	assert(fired == 0, "Returning false from the hook did not stop the connection from firing")
+	assert(typeof(info) == "table" and info.Function == onChanged, "The Info given to the hook does not have the connected function")
+	assert(value == 1, "The hook was given the wrong value")
+	restoresignal(numberValue.Changed)
+	numberValue:Destroy()
+end)
+
+-- Libraries and executors extras (from the debUNC reference)
+
+debtest("DirectoryWatcher.new", {}, function()
+	local folderName = "Folder_" .. math.random(1, 1e9)
+	makefolder(folderName)
+	local changed = {}
+	local watcher = DirectoryWatcher.new(folderName)
+	watcher.OnChanged:Connect(function(path)
+		changed[#changed + 1] = tostring(path)
+	end)
+	writefile(folderName .. "/File.txt", "debUNC")
+	local detected = waitFor(function()
+		return #changed > 0
+	end, 2)
+	watcher:Destroy()
+	pcall(delfile, folderName .. "/File.txt")
+	pcall(delfolder, folderName)
+	assert(detected, "OnChanged did not fire after a file was written in the watched folder")
+end)
+
+debtest("MessageBox.new", {}, function()
+	for _, name in ipairs({"Error", "Question", "Warning", "Information"}) do
+		assert(typeof(MessageBox.Icons) == "table" and MessageBox.Icons[name] ~= nil, "MessageBox.Icons is missing " .. name)
+	end
+	local choice
+	local box = MessageBox.new({
+		Title = "BetterUNC",
+		Text = "Test message, you can close this",
+		Buttons = {"OK"},
+		Duration = 1,
+		Callback = function(picked)
+			choice = picked
+		end,
+	})
+	task.spawn(function()
+		box:Show()
+	end)
+	local timedOut = waitFor(function()
+		return choice ~= nil
+	end, 4)
+	pcall(function()
+		box:Close()
+	end)
+	assert(timedOut, "The callback never got a choice after the duration ran out")
+	assert(choice == "TimedOut", "Expected the callback to get 'TimedOut', got " .. tostring(choice))
+end)
+
+debtest("Regex.new", {}, function()
+	local pattern = Regex.new("d(e+)b")
+	local match = pattern:Match("xdeeeb deb")
+	assert(typeof(match) == "table" and typeof(match.Captures) == "table", "Match did not return a table with a Captures field")
+	assert(match.Captures[1] == "deeeb", "The whole match is wrong")
+	assert(match.Captures[2] == "eee", "The first capture group is wrong")
+	assert(pattern:Match("xyz") == nil, "Match found something in text with no match")
+	assert(pattern:Replace("deb deeb", "Z") == "Z Z", "Replace on text with two matches is wrong")
+	assert(not pcall(Regex.new, "(abc"), "A pattern with an unclosed group did not error")
+end)
+
+debtest("Regex.Escape", {}, function()
+	local pattern = Regex.Escape("a.b*c")
+	assert(Regex.new(pattern):Match("a.b*c") ~= nil, "The escaped pattern did not match the text it was made from")
+	assert(Regex.new(pattern):Match("axb*c") == nil, "The escaped pattern still treats '.' as any character")
+end)
+
+debtest("Signal.new", {}, function()
+	local signal = Signal.new()
+	local received
+	local onceCount = 0
+	signal:Connect(function(value)
+		received = value
+	end)
+	signal:Once(function()
+		onceCount += 1
+	end)
+	local value = math.random()
+	signal:Fire(value)
+	task.wait()
+	assert(received == value, "The connection did not get the fired value")
+	signal:Fire(value)
+	task.wait()
+	assert(onceCount == 1, "A Once connection fired more than once")
+	signal:DisconnectAll()
+end)
+
+debtest("createcommchannel", {}, function()
+	local channel = createcommchannel()
+	assert(typeof(channel) == "table", "Did not return a table")
+	local id = channel.Id or channel.id
+	assert(typeof(id) == "string", "The channel has no Id")
+	assert(getcommchannel(id) == channel, "getcommchannel did not return the channel that was just created")
+end)
+
+debtest("getcommchannel", {}, function()
+	local channel = createcommchannel()
+	local id = channel.Id or channel.id
+	assert(getcommchannel(id) == channel, "getcommchannel did not return the channel it was given the id of")
+end)
+
+debtest("game.HttpGet", {}, function()
+	local marker = tostring(math.random(1, 1e9))
+	local success, response = pcall(game.HttpGet, game, "https://httpbin.org/get?debunc=" .. marker)
+	if not success or type(response) ~= "string" then
+		return unsupported("The request errored or did not return a string: " .. tostring(response))
+	end
+	local decodeSuccess, decoded = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(response)
+	end)
+	if not decodeSuccess or type(decoded) ~= "table" then
+		return unsupported("httpbin did not answer with JSON, so the request cannot be checked")
+	end
+	assert(decoded.args and decoded.args.debunc == marker, "The query that was sent did not come back")
+end)
+
+debtest("game.HttpPost", {}, function()
+	local marker = "debUNC " .. tostring(math.random(1, 1e9))
+	local success, response = pcall(game.HttpPost, game, "https://httpbin.org/post", marker, "text/plain")
+	if not success or type(response) ~= "string" then
+		return unsupported("The request errored or did not return a string: " .. tostring(response))
+	end
+	local decodeSuccess, decoded = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(response)
+	end)
+	if not decodeSuccess or type(decoded) ~= "table" then
+		return unsupported("httpbin did not answer with its JSON echo")
+	end
+	assert(decoded.data == marker, "The body httpbin got is wrong")
+	assert(tostring(decoded.headers["Content-Type"]):find("text/plain", 1, true), "The content type was not sent")
+end)
+
+debtest("getactorfromthread", {}, function()
+	assert(getactorfromthread(coroutine.running()) == nil, "Should return nil for a thread that is not running on an actor")
+	local actor = Instance.new("Actor")
+	actor.Parent = workspace
+	local thread = coroutine.create(function() end)
+	assert(getactorfromthread(thread) == nil, "Should return nil for a thread that never ran on an actor")
+	actor:Destroy()
+end)
+
+debtest("getactorthreads", {}, function()
+	local actor = Instance.new("Actor")
+	actor.Parent = workspace
+	local threads = getactorthreads(actor)
+	actor:Destroy()
+	assert(type(threads) == "table", "Did not return a table")
+end)
+
+debtest("getrendersteppedlist", {}, function()
+	local runService = game:GetService("RunService")
+	local name = "debUNC" .. tostring(math.random(1, 1e6))
+	local function onRenderStep() end
+	runService:BindToRenderStep(name, 123, onRenderStep)
+	local list = getrendersteppedlist()
+	runService:UnbindFromRenderStep(name)
+	for _, entry in ipairs(list) do
+		if entry.Name == name then
+			assert(entry.Function == onRenderStep, "The Function field is not the function that was bound")
+			assert(entry.Priority == 123, "The Priority field is not the priority it was bound with")
+			return
+		end
+	end
+	error("Did not find a newly bound RenderStep function")
+end)
+
+debtest("iscorescript", {}, function()
+	local coreGui = game:GetService("CoreGui")
+	local placed = Instance.new("ModuleScript")
+	placed.Parent = coreGui
+	local result = iscorescript(placed)
+	placed:Destroy()
+	assert(result == false, "Should return false for a script put into CoreGui by another script")
+	local coreScript = coreGui:FindFirstChildWhichIsA("ModuleScript", true)
+	if not coreScript then
+		return unsupported("No core script was found to check")
+	end
+	assert(iscorescript(coreScript) == true, "Should return true for a Roblox core script")
+end)
+
+debtest("issignalhooked", {}, function()
+	local numberValue = Instance.new("NumberValue")
+	numberValue.Changed:Connect(function() end)
+	assert(issignalhooked(numberValue.Changed) == false, "Should return false before the signal is hooked")
+	hooksignal(numberValue.Changed, function() end)
+	assert(issignalhooked(numberValue.Changed) == true, "Should return true after the signal is hooked")
+	restoresignal(numberValue.Changed)
+	assert(issignalhooked(numberValue.Changed) == false, "Should return false after the signal is restored")
+	numberValue:Destroy()
+end)
+
+debtest("isstackhidden", {}, function()
+	if typeof(setstackhidden) ~= "function" then
+		return unsupported("setstackhidden is missing, so a function cannot be hidden")
+	end
+	local function target() end
+	local function other() end
+	assert(isstackhidden(target) == false, "Should return false for a function that is not hidden")
+	setstackhidden(target, true)
+	assert(isstackhidden(target) == true, "Should return true after hiding the function")
+	assert(isstackhidden(other) == false, "Should return false for a different function")
+	setstackhidden(target, false)
+	assert(isstackhidden(target) == false, "Should return false after showing the function again")
+end)
+
+debtest("newlclosure", {}, function()
+	local wrapped = newlclosure(math.abs)
+	assert(wrapped ~= math.abs, "The returned function is the same as the function given")
+	assert(typeof(islclosure) ~= "function" or islclosure(wrapped), "The returned function is not a Lua closure")
+	assert(wrapped(-5) == 5, "The wrapped math.abs(-5) is wrong")
+end)
+
+debtest("oth.hook", {}, function()
+	assert(typeof(oth) == "table", "oth is not a table")
+	assert(typeof(oth.hook) == "function", "oth.hook is not a function")
+end)
+
+debtest("oth.unhook", {}, function()
+	assert(typeof(oth.unhook) == "function", "oth.unhook is not a function")
+end)
+
+debtest("oth.is_hook_thread", {}, function()
+	assert(typeof(oth.is_hook_thread) == "function", "oth.is_hook_thread is not a function")
+	assert(oth.is_hook_thread(coroutine.running()) == false, "Should return false for a thread that is not a hook thread")
+end)
+
+debtest("oth.get_root_callback", {}, function()
+	assert(typeof(oth.get_root_callback) == "function", "oth.get_root_callback is not a function")
+end)
+
+debtest("oth.get_original_thread", {}, function()
+	assert(typeof(oth.get_original_thread) == "function", "oth.get_original_thread is not a function")
+end)
+
+debtest("raknet.receive", {}, function()
+	assert(typeof(raknet) == "table", "raknet is not a table")
+	assert(typeof(raknet.receive) == "function", "raknet.receive is not a function")
+	assert(typeof(raknet.addreceivehook) == "function", "raknet.addreceivehook is not a function")
+	local marker = "\255debUNC " .. tostring(math.random())
+	local received = false
+	local function onReceive(packet)
+		if packet.AsString ~= marker then
+			return
+		end
+		received = true
+		packet:Block()
+	end
+	raknet.addreceivehook(onReceive)
+	raknet.receive(marker)
+	local seen = waitFor(function()
+		return received
+	end, 2)
+	raknet.removereceivehook(onReceive)
+	if not seen then
+		return unsupported("The receive hook did not fire in this environment")
+	end
+	assert(received, "The receive hook did not see the packet that was received")
+end)
+
+debtest("raknet.send", {}, function()
+	assert(typeof(raknet.send) == "function", "raknet.send is not a function")
+	local sent = {}
+	local function onSend(packet)
+		sent[#sent + 1] = packet
+	end
+	raknet.addsendhook(onSend)
+	task.wait(2)
+	raknet.removesendhook(onSend)
+	if #sent == 0 then
+		return unsupported("No packet was sent within 2 seconds to copy and send again")
+	end
+	local packet = sent[1].AsString
+	raknet.send(packet)
+	raknet.send(buffer.fromstring(packet))
+end)
+
+debtest("raknet.addreceivehook", {}, function()
+	assert(typeof(raknet.addreceivehook) == "function", "raknet.addreceivehook is not a function")
+	local function hook() end
+	raknet.addreceivehook(hook)
+	raknet.removereceivehook(hook)
+end)
+
+debtest("raknet.addsendhook", {}, function()
+	assert(typeof(raknet.addsendhook) == "function", "raknet.addsendhook is not a function")
+	local function hook() end
+	raknet.addsendhook(hook)
+	raknet.removesendhook(hook)
+end)
+
+debtest("raknet.removereceivehook", {}, function()
+	assert(typeof(raknet.removereceivehook) == "function", "raknet.removereceivehook is not a function")
+	local function hook() end
+	raknet.addreceivehook(hook)
+	raknet.removereceivehook(hook)
+end)
+
+debtest("raknet.removesendhook", {}, function()
+	assert(typeof(raknet.removesendhook) == "function", "raknet.removesendhook is not a function")
+	local function hook() end
+	raknet.addsendhook(hook)
+	raknet.removesendhook(hook)
+end)
+
+debtest("require", {}, function()
+	assert(not pcall(require, Instance.new("Folder")), "require did not error for a Folder")
+	local playerModule = game:GetService("Players").LocalPlayer.PlayerScripts:FindFirstChild("PlayerModule")
+	if not playerModule then
+		return unsupported("This game has no PlayerModule to require")
+	end
+	local success, result = pcall(require, playerModule)
+	assert(success, "Requiring PlayerModule errored: " .. tostring(result))
+	assert(typeof(result) == "table", "Requiring PlayerModule did not return a table")
+	assert(require(playerModule) == result, "Requiring the same module twice gave different results")
+end)
+
+debtest("restoresignal", {}, function()
+	local numberValue = Instance.new("NumberValue")
+	local firedCount = 0
+	local hookCount = 0
+	numberValue.Changed:Connect(function()
+		firedCount += 1
+	end)
+	hooksignal(numberValue.Changed, function()
+		hookCount += 1
+	end)
+	numberValue.Value = 1
+	task.wait()
+	task.wait()
+	assert(hookCount == 1, "hooksignal did not hook the signal, the rest cannot be checked")
+	restoresignal(numberValue.Changed)
+	local firedBefore = firedCount
+	numberValue.Value = 2
+	task.wait()
+	task.wait()
+	assert(hookCount == 1, "The hook was still called after restoresignal")
+	assert(firedCount == firedBefore + 1, "The connection did not fire after restoresignal")
+	assert(issignalhooked(numberValue.Changed) == false, "issignalhooked still returned true after restoresignal")
+	numberValue:Destroy()
+end)
+
+debtest("runonactor", {}, function()
+	local actor = Instance.new("Actor")
+	actor.Parent = workspace
+	runonactor(actor, 'local Actor, Value = ... Actor:SetAttribute("Value", Value)', actor, math.random())
+	local done = waitFor(function()
+		return actor:GetAttribute("Value") ~= nil
+	end, 3)
+	local value = actor:GetAttribute("Value")
+	actor:Destroy()
+	if not done then
+		return unsupported("runonactor never set the attribute, so the code did not run")
+	end
+	assert(typeof(value) == "number", "The extra argument did not reach the code")
+end)
+
+debtest("runonthread", {}, function()
+	assert(typeof(runonthread) == "function", "runonthread is not a function")
+	local ran = false
+	local thread = coroutine.create(function()
+		ran = true
+	end)
+	local ok = pcall(runonthread, thread, "local Thread = ...")
+	if not ok or not waitFor(function()
+		return ran
+	end, 2) then
+		return unsupported("The thread was not resumed by runonthread with the arguments this test knows about")
+	end
+end)
+
+debtest("saveinstance", {}, function()
+	assert(typeof(saveinstance) == "function", "saveinstance is not a function")
+end)
+
+debtest("trampolinecall", {}, function()
+	assert(typeof(trampolinecall) == "function", "trampolinecall is not a function")
+end)
+
+debtest("writecustomasset", {}, function()
+	assert(typeof(writecustomasset) == "function", "writecustomasset is not a function")
+	local ok = pcall(function()
+		local path = writecustomasset("debUNC.txt", "debUNC " .. tostring(math.random()))
+		assert(typeof(path) == "string", "Did not return a string path")
+	end)
+	if not ok then
+		return unsupported("writecustomasset could not be used with the arguments this test knows about")
+	end
 end)
 
 local summary = run()

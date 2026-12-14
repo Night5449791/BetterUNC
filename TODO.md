@@ -22,59 +22,62 @@ Rule: merge debUNC's assertions into the body first, then set the flag. Never re
 
 - [x] Added a `-- debUNC exclusive` section with `waitFor` and `callAsync` helpers ported from debUNC.
 - [x] Merged 11 shared tests with debUNC assertions: checkcaller, getgenv, getrenv, isreadonly, cache.iscached, cache.invalidate, cache.replace, cloneref, compareinstances, getgc, isfile.
+- [x] Removed 33 executor-scoped tests.
+- [x] Added every debUNC test: 12 earlier (comparefunctions, debug.getcallstack, debug.getregistry, debug.info, gettenv, getclipboard, renamefile, getmodules, getoriginalenv, getfunctionreferences, getobjectreferences, hooksignal) plus 34 library/executor ones (DirectoryWatcher, MessageBox, Regex, Signal, comm channels, game.HttpGet/HttpPost, actors, render step list, iscorescript, issignalhooked, isstackhidden, newlclosure, oth, raknet, require, restoresignal, runonactor, runonthread, saveinstance, trampolinecall, writecustomasset).
+- [ ] Deepen the presence-only tests (saveinstance, trampolinecall, writecustomasset, oth.get_root_callback, oth.get_original_thread) into behaviour checks like the debUNC reference.
 - [x] BetterIris GUI: score header, All/Failing/UNC/debUNC/BetterUNC filters, results table with suite tags and failure messages. Falls back to console when the loader cannot load.
 - [x] Ported 11 debUNC-only tests: crypt.random, crypt.hmac, debug.isvalidlevel, getfilesize, getfflagtype, makewriteable, appendfileasync, readfileasync, writefileasync, loadfileasync, movefile.
 
 ## debUNC only: add as `debtest` (41)
 
-- [ ] DirectoryWatcher.new
-- [ ] MessageBox.new
-- [ ] Regex.Escape
-- [ ] Regex.new
-- [ ] Signal.new
-- [ ] comparefunctions
-- [ ] createcommchannel
-- [ ] game.HttpGet
-- [ ] game.HttpPost
-- [ ] getactorfromthread
-- [ ] getactorthreads
-- [ ] getclipboard
-- [ ] getcommchannel
-- [ ] getfunctionreferences
-- [ ] getmodules
-- [ ] getobjectreferences
-- [ ] getoriginalenv
-- [ ] gettenv
-- [ ] hooksignal
-- [ ] iscorescript
-- [ ] issignalhooked
-- [ ] isstackhidden
-- [ ] newlclosure
-- [ ] oth.get_original_thread
-- [ ] oth.get_root_callback
-- [ ] oth.hook
-- [ ] oth.is_hook_thread
-- [ ] oth.unhook
-- [ ] raknet.addreceivehook
-- [ ] raknet.addsendhook
-- [ ] raknet.receive
-- [ ] raknet.removereceivehook
-- [ ] raknet.removesendhook
-- [ ] raknet.send
-- [ ] renamefile
-- [ ] require
-- [ ] restoresignal
-- [ ] runonthread
-- [ ] saveinstance
-- [ ] trampolinecall
-- [ ] writecustomasset
+- [x] DirectoryWatcher.new - added
+- [x] MessageBox.new - added
+- [x] Regex.Escape - added
+- [x] Regex.new - added
+- [x] Signal.new - added
+- [x] comparefunctions - added
+- [x] createcommchannel - added
+- [x] game.HttpGet - added
+- [x] game.HttpPost - added
+- [x] getactorfromthread - added
+- [x] getactorthreads - added
+- [x] getclipboard - added
+- [x] getcommchannel - added
+- [x] getfunctionreferences - added
+- [x] getmodules - added
+- [x] getobjectreferences - added
+- [x] getoriginalenv - added
+- [x] gettenv - added
+- [x] hooksignal - added
+- [x] iscorescript - added
+- [x] issignalhooked - added
+- [x] isstackhidden - added
+- [x] newlclosure - added
+- [x] oth.get_original_thread - added
+- [x] oth.get_root_callback - added
+- [x] oth.hook - added
+- [x] oth.is_hook_thread - added
+- [x] oth.unhook - added
+- [x] raknet.addreceivehook - added
+- [x] raknet.addsendhook - added
+- [x] raknet.receive - added
+- [x] raknet.removereceivehook - added
+- [x] raknet.removesendhook - added
+- [x] raknet.send - added
+- [x] renamefile - added
+- [x] require - added
+- [x] restoresignal - added
+- [x] runonthread - added
+- [x] saveinstance - added
+- [x] trampolinecall - added
+- [x] writecustomasset - added
 
 ## debUNC only: merge into the existing test, then `debtest` (4)
 
 - [ ] clearqueueonteleport
-- [ ] getrendersteppedlist
+- [x] getrendersteppedlist - added
 - [ ] queueonteleport
-- [ ] runonactor
+- [x] runonactor - added
 
 ## `btest` that debUNC also has: merge debUNC checks, then `debtest` (33)
 
@@ -209,3 +212,11 @@ Rule: merge debUNC's assertions into the body first, then set the flag. Never re
 - [ ] request
 - [ ] setclipboard
 - [ ] writefile
+
+## Removed: executor-scoped tests
+
+Dropped 33 `btest` blocks whose globals only one executor implements, so the score reflects the shared API instead of a single executor's extensions:
+
+`getreg`, `getinstancecache`, `getgamestate`, `getluastate`, `getactorstates`, `get_current_actor`, `create_comm_channel`, `get_comm_channel`, `getdeletedactors`, `getdestroyedactors`, `getconnectionfunction`, `getconnectionthread`, `isconnectionenabled`, `setconnectionenabled`, `isluaconnection`, `iswaitingconnection`, `isgamescriptconnection`, `getsimulationradius`, `getproximitypromptduration`, `setproximitypromptduration`, `readbinarystring`, `getbspval`, `getpcd`, `getpcdprop`, `iscustomcclosure`, `dumpbytecode`, `getscriptsthatrun`, `getmousepos`, `iswindowactive`, `glooperror`, `detour_function`, `is_delta_closure`, `isdeltafunction`.
+
+Kept because several executors ship them: `makewritable`, `iswritable`, `httpget`, `httppost`, `rconsoleinfo/warn/err/hide/show`, `zstdcompress`, `zstddecompress`, `getcallstack`.
